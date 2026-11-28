@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState, type ReactNode } from "react";
 import { Button, Card, LinkButton, LoadState, Money, PageHeader } from "@/components/ui";
+import { shrink } from "@/lib/photos";
 import { api, ApiError, errorKey, useApiQuery } from "@/lib/api";
 import type { CategoryDto, DesignDto, PhotoDto } from "@/lib/api-types";
 import { parseAmount } from "@/lib/catalog";
@@ -396,23 +397,6 @@ function OptionList({
       </Button>
     </Card>
   );
-}
-
-/** Shrinks a large photo to at most 1600 px wide/high as JPEG before upload. Falls back to the original. */
-async function shrink(file: File): Promise<Blob> {
-  try {
-    const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
-    if (scale === 1 && file.size < 2 * 1024 * 1024) return file;
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-    canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
-    return blob ?? file;
-  } catch {
-    return file;
-  }
 }
 
 function PhotoPanel({ design, onChanged }: { design: DesignDto; onChanged: () => void }) {

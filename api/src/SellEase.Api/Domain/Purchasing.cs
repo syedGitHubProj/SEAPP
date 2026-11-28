@@ -12,6 +12,8 @@ public enum PurchaseOrderStatus
     /// <summary>Approved (or placed by a Manager) with a factory cost on every line.</summary>
     Ordered,
     InProduction,
+    /// <summary>Some items have arrived; the rest are still at the factory.</summary>
+    PartlyReceived,
     Received,
     Cancelled,
 }

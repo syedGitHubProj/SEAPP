@@ -35,7 +35,8 @@ public static class SaleOrderEndpoints
         DateOnly OrderDate, DateOnly DeliveryDate, Guid SalesmanId, string SalesmanName, string? Note,
         string Status, string PaymentStatus, decimal Total, decimal? ListTotal, decimal Paid, decimal Balance,
         string? CancelReason, DateTimeOffset? CancelledAt, uint Version, SaleLineDto[] Lines, PaymentDto[] Payments,
-        decimal? FactoryCost, decimal? Margin);
+        decimal? FactoryCost, decimal? Margin,
+        string? DeliveryNumber, string? DeliveryStatus, DateOnly? DeliveryScheduledFor, DateTimeOffset? DeliveredAt);
 
     /// <summary>
     /// One chosen item. Either a design's item (<c>DesignId</c> + <c>DesignItemId</c>, with the design's
@@ -156,6 +157,9 @@ public static class SaleOrderEndpoints
             .ToDictionaryAsync(x => x.SaleOrderLineId);
         var allCosted = lines.Count > 0 && lines.All(l => placed.TryGetValue(l.Id, out var x) && x.UnitCost is not null);
         var factoryCost = placed.Values.Sum(x => (x.UnitCost ?? 0) * x.Quantity);
+        // The delivery under way or done (a cancelled one is left out).
+        var delivery = await db.Deliveries.AsNoTracking().Where(d => d.SaleOrderId == o.Id && d.Status != Domain.DeliveryStatus.Cancelled)
+            .Select(d => new { d.Number, d.Status, d.ScheduledFor, d.DeliveredAt }).FirstOrDefaultAsync();
         return new SaleOrderDto(
             o.Id, o.Number, customer.Id, customer.Number, customer.Name, customer.Phone, customer.Address,
             o.OrderDate, o.DeliveryDate, o.SalesmanId, names.GetValueOrDefault(o.SalesmanId, "?"), o.Note,
@@ -170,10 +174,11 @@ public static class SaleOrderEndpoints
                 p.Amount, p.Direction, p.At, names.GetValueOrDefault(p.TakenById, "?"), p.Note, p.ReversesPaymentId, reversed.Contains(p.Id))).ToArray(),
             prices ? factoryCost : null,
             // The margin is known once every line has a factory cost.
-            prices && allCosted ? o.Total - factoryCost : null);
+            prices && allCosted ? o.Total - factoryCost : null,
+            delivery?.Number, delivery is null ? null : Camel(delivery.Status), delivery?.ScheduledFor, delivery?.DeliveredAt);
     }
 
-    private static Validator CheckMoney(Validator v, MoneyInput input, bool noteRequired)
+    internal static Validator CheckMoney(Validator v, MoneyInput input, bool noteRequired)
     {
         if (!Enum.TryParse<PaymentMethod>(input.Method, ignoreCase: true, out _) || int.TryParse(input.Method, out _))
             v.Add("method", "required");
@@ -184,7 +189,7 @@ public static class SaleOrderEndpoints
         return v;
     }
 
-    private static SalePayment NewEntry(string number, SaleOrder o, PaymentKind kind, MoneyInput input, Guid by) => new()
+    internal static SalePayment NewEntry(string number, SaleOrder o, PaymentKind kind, MoneyInput input, Guid by) => new()
     {
         Number = number,
         SaleOrderId = o.Id,
@@ -307,6 +312,8 @@ public static class SaleOrderEndpoints
 
         order.Payments.Add(NewEntry(await numbers.NextAsync(NumberSequences.Receipt), order, PaymentKind.Payment, input, me.Id!.Value));
         order.UpdatedAt = DateTimeOffset.UtcNow;
+        // A delivered order is closed once it is fully paid.
+        if (order.Status == SaleOrderStatus.Delivered && PaidOf(order.Payments) >= order.Total) order.Status = SaleOrderStatus.Closed;
         return await db.SaveOrConflictAsync() ?? Results.Ok(await ToDtoAsync(db, order, SeesPrices(user)));
     }
 

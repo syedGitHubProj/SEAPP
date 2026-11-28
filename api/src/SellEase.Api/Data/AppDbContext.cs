@@ -23,6 +23,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<SalePayment> SalePayments => Set<SalePayment>();
     public DbSet<PurchaseOrder> PurchaseOrders => Set<PurchaseOrder>();
     public DbSet<PurchaseOrderLine> PurchaseOrderLines => Set<PurchaseOrderLine>();
+    public DbSet<Worker> Workers => Set<Worker>();
+    public DbSet<DocumentPhoto> DocumentPhotos => Set<DocumentPhoto>();
+    public DbSet<GoodsReceipt> GoodsReceipts => Set<GoodsReceipt>();
+    public DbSet<GoodsReceiptLine> GoodsReceiptLines => Set<GoodsReceiptLine>();
+    public DbSet<Delivery> Deliveries => Set<Delivery>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configuration)
     {
@@ -206,6 +211,70 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.HasOne<SaleOrderLine>().WithMany().HasForeignKey(x => x.SaleOrderLineId).OnDelete(DeleteBehavior.Restrict);
             // A Sale Order line is on only one active factory order, even if two people order it at once.
             e.HasIndex(x => x.SaleOrderLineId).IsUnique().HasFilter("\"IsActive\"");
+        });
+
+        b.Entity<Worker>(e =>
+        {
+            e.Property(x => x.Number).HasMaxLength(20);
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.Phone).HasMaxLength(30);
+            e.Property(x => x.Address).HasMaxLength(500);
+            e.Property(x => x.Role).HasMaxLength(50);
+            e.HasIndex(x => x.Number).IsUnique();
+        });
+
+        b.Entity<DocumentPhoto>(e =>
+        {
+            e.Property(x => x.StorageKey).HasMaxLength(300);
+            e.Property(x => x.ContentType).HasMaxLength(50);
+            e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.UploadedById).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<GoodsReceipt>(e =>
+        {
+            e.Property(x => x.Number).HasMaxLength(20);
+            e.Property(x => x.FactoryInvoiceNo).HasMaxLength(100);
+            e.Property(x => x.Note).HasMaxLength(1000);
+            e.HasIndex(x => x.Number).IsUnique();
+            e.HasIndex(x => x.ReceivedOn);
+            e.HasOne<PurchaseOrder>().WithMany().HasForeignKey(x => x.PurchaseOrderId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.ReceivedById).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<DocumentPhoto>().WithMany().HasForeignKey(x => x.InvoicePhotoId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(x => x.Lines).WithOne().HasForeignKey(x => x.GoodsReceiptId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<GoodsReceiptLine>(e =>
+        {
+            e.Property(x => x.Condition).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Note).HasMaxLength(500);
+            // Each factory-order line arrives once.
+            e.HasIndex(x => x.PurchaseOrderLineId).IsUnique();
+            e.HasOne<PurchaseOrderLine>().WithMany().HasForeignKey(x => x.PurchaseOrderLineId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<Delivery>(e =>
+        {
+            e.Property(x => x.Number).HasMaxLength(20);
+            e.Property(x => x.Address).HasMaxLength(500);
+            e.Property(x => x.Note).HasMaxLength(1000);
+            e.Property(x => x.ReceivedBy).HasMaxLength(200);
+            e.Property(x => x.OwingReason).HasMaxLength(500);
+            e.Property(x => x.CancelReason).HasMaxLength(500);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(x => x.Number).IsUnique();
+            e.HasIndex(x => x.ScheduledFor);
+            // One delivery under way per Sale Order.
+            e.HasIndex(x => x.SaleOrderId).IsUnique().HasFilter("\"Status\" <> 'Cancelled'");
+            e.HasOne<SaleOrder>().WithMany().HasForeignKey(x => x.SaleOrderId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<DocumentPhoto>().WithMany().HasForeignKey(x => x.ProofPhotoId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(x => x.Team).WithOne().HasForeignKey(x => x.DeliveryId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<DeliveryWorker>(e =>
+        {
+            e.ToTable("DeliveryWorkers");
+            e.HasOne<Worker>().WithMany().HasForeignKey(x => x.WorkerId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.DeliveryId, x.WorkerId }).IsUnique();
         });
 
         b.Entity<AuditEntry>(e =>

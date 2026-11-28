@@ -20,7 +20,8 @@ public static class PurchaseOrderEndpoints
 {
     public sealed record PoLineDto(
         Guid Id, Guid SaleOrderLineId, int SaleOrderLineNo, string? DesignCode, string? DesignName, string ItemName,
-        string? MaterialName, string? ColorName, int Quantity, decimal AgreedUnitPrice, decimal? UnitCost, decimal? TotalCost);
+        string? MaterialName, string? ColorName, int Quantity, decimal AgreedUnitPrice, decimal? UnitCost, decimal? TotalCost,
+        string? ReceiptNumber);
 
     public sealed record PurchaseOrderDto(
         Guid Id, string Number, string SaleOrderNumber, string CustomerName, Guid FactoryId, string FactoryName,
@@ -42,7 +43,8 @@ public static class PurchaseOrderEndpoints
     private static bool SeesCosts(ClaimsPrincipal user) => Permissions.RolesWith(Permissions.CatalogPrices).Any(user.IsInRole);
 
     public static bool IsLate(PurchaseOrder po) =>
-        po.Status is PurchaseOrderStatus.Ordered or PurchaseOrderStatus.InProduction && po.ExpectedDate < BusinessTime.Today;
+        po.Status is PurchaseOrderStatus.Ordered or PurchaseOrderStatus.InProduction or PurchaseOrderStatus.PartlyReceived
+        && po.ExpectedDate < BusinessTime.Today;
 
     public static void MapPurchaseOrderEndpoints(this IEndpointRouteBuilder app)
     {
@@ -77,8 +79,12 @@ public static class PurchaseOrderEndpoints
         if (status == "late")
         {
             var today = BusinessTime.Today;
-            query = query.Where(p => (p.Status == PurchaseOrderStatus.Ordered || p.Status == PurchaseOrderStatus.InProduction) && p.ExpectedDate < today);
+            query = query.Where(p => (p.Status == PurchaseOrderStatus.Ordered || p.Status == PurchaseOrderStatus.InProduction
+                || p.Status == PurchaseOrderStatus.PartlyReceived) && p.ExpectedDate < today);
         }
+        else if (status == "awaitingGoods")
+            query = query.Where(p => p.Status == PurchaseOrderStatus.Ordered || p.Status == PurchaseOrderStatus.InProduction
+                || p.Status == PurchaseOrderStatus.PartlyReceived);
         else if (!string.IsNullOrWhiteSpace(status) && Enum.TryParse<PurchaseOrderStatus>(status, ignoreCase: true, out var s))
             query = query.Where(p => p.Status == s);
         if (!string.IsNullOrWhiteSpace(saleOrder))
@@ -104,6 +110,10 @@ public static class PurchaseOrderEndpoints
         var factories = await db.Factories.AsNoTracking().Where(f => factoryIds.Contains(f.Id)).ToDictionaryAsync(f => f.Id, f => f.Name);
         var userIds = pos.Select(p => p.CreatedById).Concat(pos.Where(p => p.ApprovedById is not null).Select(p => p.ApprovedById!.Value)).Distinct().ToArray();
         var users = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName);
+        var poLineIds = pos.SelectMany(p => p.Lines).Select(l => l.Id).ToArray();
+        var receipts = await db.GoodsReceiptLines.AsNoTracking().Where(r => poLineIds.Contains(r.PurchaseOrderLineId))
+            .Join(db.GoodsReceipts, r => r.GoodsReceiptId, g => g.Id, (r, g) => new { r.PurchaseOrderLineId, g.Number })
+            .ToDictionaryAsync(x => x.PurchaseOrderLineId, x => x.Number);
 
         return pos.Select(po =>
         {
@@ -121,7 +131,8 @@ public static class PurchaseOrderEndpoints
                 po.Version,
                 lines.Select(x => new PoLineDto(x.l.Id, x.so.Id, x.so.LineNo, x.so.DesignCode, x.so.DesignName, x.so.ItemName,
                     x.so.MaterialName, x.so.ColorName, x.l.Quantity, x.so.AgreedUnitPrice,
-                    costs ? x.l.UnitCost : null, costs && x.l.UnitCost is { } c ? c * x.l.Quantity : null)).ToArray());
+                    costs ? x.l.UnitCost : null, costs && x.l.UnitCost is { } c ? c * x.l.Quantity : null,
+                    receipts.GetValueOrDefault(x.l.Id))).ToArray());
         }).ToList();
     }
 
@@ -198,41 +209,16 @@ public static class PurchaseOrderEndpoints
             .Join(db.SaleOrderLines.Where(s => s.SaleOrderId == saleOrderId), l => l.SaleOrderLineId, s => s.Id, (l, s) => l.SaleOrderLineId)
             .ToListAsync()).ToHashSet();
 
-    /// <summary>
-    /// Saves, then brings the Sale Order's status in line with its factory orders, in one transaction:
-    /// "Factory ordered" once any line is on an approved factory order, "In production" once every line is.
-    /// </summary>
+    /// <summary>Saves, then brings the Sale Order's status in line (see <see cref="SaleOrderProgress"/>), in one transaction.</summary>
     private static async Task<IResult> SaveAndSyncAsync(AppDbContext db, PurchaseOrder po, ClaimsPrincipal user, bool created = false)
     {
         await using var tx = await db.Database.BeginTransactionAsync();
         if (await db.SaveOrConflictAsync() is { } problem) return problem;
-        await SyncSaleOrderStatusAsync(db, po.SaleOrderId);
+        await SaleOrderProgress.SyncAsync(db, po.SaleOrderId);
         if (await db.SaveOrConflictAsync() is { } problem2) return problem2;
         await tx.CommitAsync();
         var dto = (await ToDtosAsync(db, [po], SeesCosts(user)))[0];
         return created ? Results.Created($"/api/purchase-orders/{po.Number}", dto) : Results.Ok(dto);
-    }
-
-    public static async Task SyncSaleOrderStatusAsync(AppDbContext db, Guid saleOrderId)
-    {
-        var order = await db.SaleOrders.Include(o => o.Lines).FirstAsync(o => o.Id == saleOrderId);
-        if (order.Status is not (SaleOrderStatus.Confirmed or SaleOrderStatus.FactoryOrdered or SaleOrderStatus.InProduction)) return;
-
-        var lineIds = order.Lines.Select(l => l.Id).ToArray();
-        var placed = await db.PurchaseOrderLines.Where(l => l.IsActive && lineIds.Contains(l.SaleOrderLineId))
-            .Join(db.PurchaseOrders, l => l.PurchaseOrderId, p => p.Id, (l, p) => new { l.SaleOrderLineId, p.Status })
-            .ToListAsync();
-        var approved = placed.Where(x => x.Status is PurchaseOrderStatus.Ordered or PurchaseOrderStatus.InProduction or PurchaseOrderStatus.Received).ToList();
-        var inProduction = approved.Where(x => x.Status != PurchaseOrderStatus.Ordered).Select(x => x.SaleOrderLineId).ToHashSet();
-
-        var status = lineIds.All(inProduction.Contains) ? SaleOrderStatus.InProduction
-            : approved.Count > 0 ? SaleOrderStatus.FactoryOrdered
-            : SaleOrderStatus.Confirmed;
-        if (status != order.Status)
-        {
-            order.Status = status;
-            order.UpdatedAt = DateTimeOffset.UtcNow;
-        }
     }
 
     /// <summary>
@@ -330,8 +316,9 @@ public static class PurchaseOrderEndpoints
         if (po is null) return Results.NotFound();
         var v = new Validator().Required("reason", input.Reason, 500);
         if (!v.IsValid) return v.Problem();
+        // Once items have arrived the factory order stays (Manager until then; Salesman only while waiting or rejected).
         var allowed = Manages(user)
-            ? po.Status is not (PurchaseOrderStatus.Received or PurchaseOrderStatus.Cancelled)
+            ? po.Status is not (PurchaseOrderStatus.PartlyReceived or PurchaseOrderStatus.Received or PurchaseOrderStatus.Cancelled)
             : po.Status is PurchaseOrderStatus.PendingApproval or PurchaseOrderStatus.Rejected;
         if (!allowed) return Results.Conflict(new { error = "cannotChange" });
 

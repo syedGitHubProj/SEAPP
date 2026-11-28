@@ -19,7 +19,8 @@ public sealed record SaleOrderDto(
     DateOnly OrderDate, DateOnly DeliveryDate, Guid SalesmanId, string SalesmanName, string? Note,
     string Status, string PaymentStatus, decimal Total, decimal? ListTotal, decimal Paid, decimal Balance,
     string? CancelReason, DateTimeOffset? CancelledAt, uint Version, SaleLineDto[] Lines, PaymentDto[] Payments,
-    decimal? FactoryCost = null, decimal? Margin = null);
+    decimal? FactoryCost = null, decimal? Margin = null,
+    string? DeliveryNumber = null, string? DeliveryStatus = null, DateOnly? DeliveryScheduledFor = null, DateTimeOffset? DeliveredAt = null);
 
 [Collection(ApiCollection.Name)]
 public class SaleOrderTests(ApiFixture api)

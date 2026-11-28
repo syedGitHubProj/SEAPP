@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  HardHat,
   BarChart3,
   Bell,
   ClipboardList,
@@ -52,6 +53,7 @@ export const navItems: NavItem[] = [
   { href: "/factories", key: "factories", icon: Warehouse, roles: MGMT },
   { href: "/receiving", key: "receiving", icon: PackageCheck, roles: MGMT },
   { href: "/deliveries", key: "deliveries", icon: Truck, roles: MGMT },
+  { href: "/workers", key: "workers", icon: HardHat, roles: MGMT },
   { href: "/expenses", key: "expenses", icon: Receipt, roles: MGMT },
   { href: "/finance/cash-book", key: "cashBook", icon: Wallet, roles: MGMT },
   { href: "/reports/profit-loss", key: "reports", icon: BarChart3, roles: MGMT },

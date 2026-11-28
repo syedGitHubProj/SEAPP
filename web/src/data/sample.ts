@@ -218,41 +218,6 @@ export const purchaseOrders: PurchaseOrder[] = [
     lines: [poLine("SO-000138", "1", "Classic Bed — Kikar", 60_000)] },
 ];
 
-export interface GoodsReceipt {
-  number: string;
-  purchaseOrder: string;
-  factory: string;
-  date: string;
-  condition: "good" | "minorDamage";
-  invoiceNo: string;
-  receivedBy: string;
-}
-
-export const goodsReceipts: GoodsReceipt[] = [
-  { number: "GR-000021", purchaseOrder: "PO-000032", factory: "Gujrat Furniture House", date: "2026-11-21", condition: "good", invoiceNo: "GFH-8812", receivedBy: "Rashid" },
-  { number: "GR-000020", purchaseOrder: "PO-000030", factory: "Lahore Woodcraft", date: "2026-11-14", condition: "minorDamage", invoiceNo: "LW-2291", receivedBy: "Rashid" },
-  { number: "GR-000019", purchaseOrder: "PO-000029", factory: "Chiniot Royal Works", date: "2026-11-08", condition: "good", invoiceNo: "CRW-0457", receivedBy: "Naveed" },
-];
-
-export type DeliveryStatus = "scheduled" | "outForDelivery" | "delivered";
-
-export interface Delivery {
-  order: string;
-  customer: string;
-  address: string;
-  date: string;
-  team: string;
-  balanceToCollect: number;
-  status: DeliveryStatus;
-}
-
-export const deliveries: Delivery[] = [
-  { order: "SO-000140", customer: "Mrs. Ayesha Siddiqui", address: "Gulberg III", date: "2026-11-27", team: "Rashid, Naveed", balanceToCollect: 0, status: "scheduled" },
-  { order: "SO-000141", customer: "Mr. Imran Khan", address: "DHA Phase 5", date: "2026-12-05", team: "Rashid, Javed", balanceToCollect: 148_000, status: "scheduled" },
-  { order: "SO-000142", customer: "Mr. Bilal Ahmed", address: "Model Town", date: "2026-12-10", team: "—", balanceToCollect: 65_000, status: "scheduled" },
-  { order: "SO-000139", customer: "Mr. Usman Tariq", address: "Bahria Town", date: "2026-11-21", team: "Naveed, Javed", balanceToCollect: 0, status: "delivered" },
-];
-
 export type ExpenseCategory = "lunch" | "tea" | "transport" | "salaries" | "rent" | "utilities" | "repairs" | "misc";
 
 export interface Expense {

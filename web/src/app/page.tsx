@@ -18,7 +18,7 @@ import {
   Wallet,
 } from "lucide-react";
 import Link from "next/link";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { DesignImage } from "@/components/DesignArt";
 import { OrderStatusBadge } from "@/components/StatusBadge";
@@ -34,7 +34,7 @@ import {
 } from "@/data/sample";
 import { closingCash, profitAndLoss } from "@/lib/finance";
 import { useApiQuery } from "@/lib/api";
-import type { CategoryDto, DesignDto, PurchaseOrderDto, SaleOrderSummaryDto } from "@/lib/api-types";
+import type { CategoryDto, DeliveryDto, DesignDto, PurchaseOrderDto, SaleOrderSummaryDto } from "@/lib/api-types";
 import { artFor } from "@/lib/catalog";
 import { useMoney, useRole, useSession } from "@/lib/session";
 import { purchaseOrderTotal } from "@/lib/purchasing";
@@ -114,14 +114,19 @@ function ManagerDashboard() {
   const money = useMoney();
   const late = useApiQuery<PurchaseOrderDto[]>("/api/purchase-orders?status=late").data ?? [];
   const waiting = useApiQuery<PurchaseOrderDto[]>("/api/purchase-orders?status=pendingApproval").data ?? [];
+  const awaitingGoods = useApiQuery<PurchaseOrderDto[]>("/api/purchase-orders?status=awaitingGoods&take=300").data;
+  const scheduled = useApiQuery<DeliveryDto[]>("/api/deliveries?status=scheduled&take=300").data;
+  const ready = useApiQuery<SaleOrderSummaryDto[]>("/api/sale-orders?status=received&take=300").data ?? [];
+  const noTeam = (scheduled ?? []).filter((d) => d.team.length === 0);
+  const date = useFormatter();
   return (
     <>
       <PageHeader title={t("manager.title")} subtitle={t("manager.subtitle")} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard icon={<ShoppingCart className="size-5" />} value={money(weekKpis.sales)} label={t("manager.salesWeek")} />
         <StatCard icon={<Wallet className="size-5" />} value={money(weekKpis.collections)} label={t("manager.collections")} tone="blue" />
-        <StatCard icon={<Factory className="size-5" />} value={String(weekKpis.openFactoryOrders)} label={t("manager.factoryOrders")} tone="amber" />
-        <StatCard icon={<Truck className="size-5" />} value={String(weekKpis.pendingDeliveries)} label={t("manager.pendingDeliveries")} tone="purple" />
+        <StatCard icon={<Factory className="size-5" />} value={awaitingGoods === undefined ? "…" : String(awaitingGoods.length)} label={t("manager.factoryOrders")} tone="amber" />
+        <StatCard icon={<Truck className="size-5" />} value={scheduled === undefined ? "…" : String(scheduled.length)} label={t("manager.pendingDeliveries")} tone="purple" />
       </div>
 
       <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -150,10 +155,20 @@ function ManagerDashboard() {
               <p className="text-sm">{t("manager.lateFactory", { po: p.number, factory: p.factoryName, order: p.saleOrderNumber })}</p>
             </Link>
           ))}
-          <div className="flex items-start gap-3 p-4">
-            <Truck className="mt-0.5 size-5 shrink-0 text-amber-600" />
-            <p className="text-sm">{t("manager.deliveryNoTeam", { order: "SO-000142" })}</p>
-          </div>
+          {ready.length > 0 && (
+            <Link href="/deliveries" className="flex items-start gap-3 p-4 hover:bg-brand-50/50">
+              <Truck className="mt-0.5 size-5 shrink-0 text-brand-700" />
+              <p className="text-sm font-medium">{t("manager.readyToSchedule", { count: ready.length })}</p>
+            </Link>
+          )}
+          {noTeam.map((d) => (
+            <Link key={d.id} href={`/deliveries/view?number=${d.number}`} className="flex items-start gap-3 p-4 hover:bg-brand-50/50">
+              <Truck className="mt-0.5 size-5 shrink-0 text-amber-600" />
+              <p className="text-sm">
+                {t("manager.deliveryNoTeam", { delivery: d.number, order: d.saleOrderNumber, date: date.dateTime(new Date(`${d.scheduledFor}T00:00:00`), { dateStyle: "medium" }) })}
+              </p>
+            </Link>
+          ))}
           <div className="flex items-start gap-3 p-4">
             <Receipt className="mt-0.5 size-5 shrink-0 text-amber-600" />
             <p className="text-sm">{t("manager.expenseWaiting")}</p>

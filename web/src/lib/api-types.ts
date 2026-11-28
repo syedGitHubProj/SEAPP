@@ -231,9 +231,14 @@ export interface SaleOrderDto {
   factoryCost: number | null;
   /** Total minus factory cost, once every line has a cost; otherwise null. */
   margin: number | null;
+  /** The delivery under way or done (a cancelled one is left out). */
+  deliveryNumber: string | null;
+  deliveryStatus: DeliveryStatus | null;
+  deliveryScheduledFor: string | null;
+  deliveredAt: string | null;
 }
 
-export type PurchaseOrderStatus = "pendingApproval" | "rejected" | "ordered" | "inProduction" | "received" | "cancelled";
+export type PurchaseOrderStatus = "pendingApproval" | "rejected" | "ordered" | "inProduction" | "partlyReceived" | "received" | "cancelled";
 
 /** One Sale Order line ordered from the factory. Costs are null for a Salesman. */
 export interface PoLineDto {
@@ -249,6 +254,8 @@ export interface PoLineDto {
   agreedUnitPrice: number;
   unitCost: number | null;
   totalCost: number | null;
+  /** The goods receipt it arrived on (null while still at the factory). */
+  receiptNumber: string | null;
 }
 
 /** A factory (purchase) order, placed against one Sale Order. */
@@ -276,4 +283,67 @@ export interface PurchaseOrderDto {
   items: string;
   version: number;
   lines: PoLineDto[];
+}
+
+/** Someone who goes on deliveries. Workers don't sign in. */
+export interface WorkerDto {
+  id: string;
+  number: string;
+  name: string;
+  phone: string;
+  address: string | null;
+  role: string;
+  monthlySalary: number | null;
+  joinedOn: string | null;
+  isActive: boolean;
+  version: number;
+}
+
+export interface ReceiptLineDto {
+  id: string;
+  purchaseOrderLineId: string;
+  itemName: string;
+  designName: string | null;
+  quantity: number;
+  condition: "good" | "damaged";
+  note: string | null;
+}
+
+/** Goods that arrived from a factory against a factory order. */
+export interface GoodsReceiptDto {
+  id: string;
+  number: string;
+  purchaseOrderNumber: string;
+  saleOrderNumber: string;
+  factoryName: string;
+  receivedOn: string;
+  receivedBy: string;
+  factoryInvoiceNo: string | null;
+  note: string | null;
+  invoicePhotoUrl: string | null;
+  anyDamaged: boolean;
+  lines: ReceiptLineDto[];
+}
+
+export type DeliveryStatus = "scheduled" | "delivered" | "cancelled";
+
+export interface DeliveryDto {
+  id: string;
+  number: string;
+  saleOrderNumber: string;
+  customerName: string;
+  customerPhone: string;
+  address: string;
+  scheduledFor: string;
+  status: DeliveryStatus;
+  note: string | null;
+  team: { id: string; name: string; role: string; phone: string }[];
+  items: string;
+  balanceToCollect: number;
+  deliveredAt: string | null;
+  receivedBy: string | null;
+  proofPhotoUrl: string | null;
+  owingReason: string | null;
+  cancelReason: string | null;
+  version: number;
 }

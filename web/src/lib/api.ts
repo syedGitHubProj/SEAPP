@@ -83,7 +83,7 @@ export function useApiQuery<T>(path: string | null) {
  * Field errors are shown by the form; this is the one-line summary.
  */
 /** API answers that have their own message (in "errors" in messages/en.json). */
-const passThrough = new Set(["duplicate", "changedByOthers", "orderCancelled", "cannotCancel", "alreadyReversed", "reverseRefundFirst", "orderClosed", "cannotChange", "notWaiting", "cancelFactoryOrdersFirst"]);
+const passThrough = new Set(["duplicate", "changedByOthers", "orderCancelled", "cannotCancel", "alreadyReversed", "reverseRefundFirst", "orderClosed", "cannotChange", "notWaiting", "cancelFactoryOrdersFirst", "notAwaitingGoods", "notReadyForDelivery"]);
 
 export function errorKey(e: unknown): string {
   if (!(e instanceof ApiError)) return "network";

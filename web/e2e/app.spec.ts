@@ -537,6 +537,91 @@ test.describe("as manager", () => {
   });
 });
 
+test.describe("as manager, receiving and delivery", () => {
+  test.use({ storageState: stateFile("manager") });
+
+  test("goods arrive in two parts, then the order is delivered by a team and closed when the balance is collected", async ({ page }) => {
+    // A worker for the delivery team.
+    const worker = unique("Rashid");
+    await page.goto("/workers");
+    await page.getByRole("button", { name: "Add worker" }).click();
+    await page.getByLabel(/^Name/).fill(worker);
+    await page.getByLabel(/^Phone/).fill(randomPhone());
+    await page.getByLabel(/^Role/).fill("Loader");
+    await page.getByLabel(/^Monthly salary/).fill("30,000");
+    await page.getByLabel(/^Date of joining/).fill("2025-03-01");
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText(worker).filter({ visible: true })).toBeVisible();
+    await expect(page.getByText("Rs. 30,000").filter({ visible: true }).first()).toBeVisible();
+
+    // A Sale Order (54,000, 10,000 paid) on an approved factory order.
+    const number = await placeSaleOrder(page.request, 10_000);
+    const so = await (await page.request.get(`/api/sale-orders/${number}`)).json();
+    const factories = await (await page.request.get("/api/factories")).json();
+    const created = await page.request.post("/api/purchase-orders", {
+      data: {
+        saleOrderNumber: number,
+        factoryId: factories[0].id,
+        expectedDate: inDays(10),
+        lines: so.lines.map((l: { id: string }) => ({ saleOrderLineId: l.id, unitCost: 5000 })),
+      },
+    });
+    expect(created.ok()).toBeTruthy();
+    const po = (await created.json()).number as string;
+
+    // First the coffee table arrives.
+    await page.goto("/receiving");
+    await page.getByRole("link", { name: `Receive ${po}` }).click();
+    await expect(page.getByRole("heading", { name: "Receive goods" })).toBeVisible();
+    await page.getByRole("checkbox", { name: "Arrived: Side table" }).uncheck();
+    await page.getByLabel("Factory invoice no.").fill("CRW-0457");
+    await page.getByRole("button", { name: "Save receipt" }).click();
+    await expect(page.getByRole("heading", { name: "Receiving", level: 1 })).toBeVisible();
+
+    // Then the side tables, one damaged, with a photo of the invoice.
+    await page.getByRole("link", { name: `Receive ${po}` }).click();
+    await expect(page.getByText(/Coffee table × 1 — Received on GR-\d{6}/)).toBeVisible();
+    await page.getByLabel("Condition of Side table").selectOption("damaged");
+    const save = page.getByRole("button", { name: "Save receipt" });
+    await expect(save).toBeDisabled(); // a damaged item needs a note
+    await page.getByLabel("Note for Side table").fill("One leg scratched");
+    await page.locator('input[type="file"]').setInputFiles({ name: "invoice.png", mimeType: "image/png", buffer: tinyPng });
+    await expect(page.getByText("Photo added")).toBeVisible();
+    await save.click();
+    await expect(page.getByRole("link", { name: `Receive ${po}` })).toHaveCount(0);
+    await expect(page.getByText("Damage noted").filter({ visible: true }).first()).toBeVisible();
+
+    // Everything is in: schedule the delivery with the worker.
+    await page.goto(`/orders/view?number=${number}`);
+    await expect(page.getByText("Received", { exact: true }).first()).toBeVisible();
+    await page.getByRole("link", { name: "Schedule delivery" }).click();
+    await page.getByLabel(/^Delivery date/).fill(inDays(3));
+    await page.getByLabel(/^Delivery address/).fill("House 12, DHA Phase 5");
+    await page.getByRole("checkbox", { name: new RegExp(worker) }).check();
+    await page.getByRole("button", { name: "Schedule delivery" }).click();
+    await expect(page.getByRole("heading", { name: /^Delivery DL-\d{6}$/ })).toBeVisible();
+    await expect(page.getByText(`${worker} · Loader`, { exact: false })).toBeVisible();
+    await expect(page.getByText("Rs. 44,000").first()).toBeVisible();
+
+    // Delivered: the receiver's name, a proof photo, and the balance collected.
+    await page.getByRole("button", { name: "Mark delivered" }).click();
+    const form = page.getByRole("region", { name: "Delivered to the customer" });
+    await form.getByLabel(/^Received by/).fill("Mr. Imran Khan");
+    await form.locator('input[type="file"]').setInputFiles({ name: "proof.png", mimeType: "image/png", buffer: tinyPng });
+    await form.getByLabel(/^Money collected now/).fill("40000");
+    await expect(form.getByText("The customer will still owe 4,000.")).toBeVisible();
+    await expect(form.getByRole("button", { name: "Save" })).toBeDisabled(); // a reason is needed
+    await form.getByLabel(/^Money collected now/).fill("44000");
+    await form.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText(/^Delivered on .* to Mr\. Imran Khan$/)).toBeVisible();
+
+    await page.goto(`/orders/view?number=${number}`);
+    await expect(page.getByText("Closed", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("Paid", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(/^Delivered \(DL-/)).toBeVisible();
+  });
+});
+
 test.describe("as admin", () => {
   test.use({ storageState: stateFile("admin") });
 
@@ -608,6 +693,7 @@ const listPages = [
   ["/factory-orders", "Factory orders"],
   ["/receiving", "Receiving"],
   ["/deliveries", "Deliveries"],
+  ["/workers", "Workers"],
   ["/expenses", "Expenses"],
   ["/admin/users", "Users & roles"],
   ["/admin/settings", "Settings"],

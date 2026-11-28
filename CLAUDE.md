@@ -66,7 +66,8 @@ SellEase is a furniture showroom app for ABC Furniture in Pakistan. It covers th
   - They need the database running.
   - They build into `.next-e2e` and start their own API on port 5317 (website on 3100), with a separate `sellease_e2e` database and `local-photos-e2e/` folder.
   - They run fine alongside your own API (5216) and dev website (3000), and never touch your local data.
-- **Prototype data:** receiving, deliveries, most dashboard figures and finance still use `web/src/data/sample.ts` until Phase 3c/4. Sale Orders and payments (3a), factory orders (3b), customers, factories, the catalogue, staff and sign-in use the API. The Sale Order being built (the "draft") stays in the browser (`web/src/lib/prototype-store.ts`) until it is saved.
+- **Prototype data:** finance (expenses, cash book, reports) and the dashboards' money figures still use `web/src/data/sample.ts` until Phase 4. Everything else uses the API: Sale Orders and payments (3a), factory orders (3b), receiving, deliveries and workers (3c), customers, factories, the catalogue, staff and sign-in.
+- **Kept-alive pages:** Next.js 16 (`cacheComponents`) keeps up to 3 visited pages alive, with their state. Forms that create records reset their state after saving or are keyed on the record's version. The Sale Order being built (the "draft") stays in the browser (`web/src/lib/prototype-store.ts`) until it is saved.
 - **Screen text:** all text is in `web/messages/en.json`.
 - **Local database:** `docker compose -f deploy/docker-compose.dev.yml up -d` (port 5433)
 - **Servers:**

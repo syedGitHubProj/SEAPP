@@ -1,8 +1,8 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import type { DeliveryStatus, FulfilmentStatus } from "@/data/sample";
-import type { PurchaseOrderStatus, SalePaymentStatus } from "@/lib/api-types";
+import type { FulfilmentStatus } from "@/data/sample";
+import type { DeliveryStatus, PurchaseOrderStatus, SalePaymentStatus } from "@/lib/api-types";
 import { Badge, type Tone } from "./ui";
 
 const orderTones: Record<FulfilmentStatus, Tone> = {
@@ -34,6 +34,7 @@ const poTones: Record<PurchaseOrderStatus | "late", Tone> = {
   rejected: "red",
   ordered: "blue",
   inProduction: "purple",
+  partlyReceived: "amber",
   late: "red",
   received: "green",
   cancelled: "gray",
@@ -47,8 +48,8 @@ export function PoStatusBadge({ status }: { status: PurchaseOrderStatus | "late"
 
 const deliveryTones: Record<DeliveryStatus, Tone> = {
   scheduled: "blue",
-  outForDelivery: "amber",
   delivered: "green",
+  cancelled: "gray",
 };
 
 export function DeliveryStatusBadge({ status }: { status: DeliveryStatus }) {

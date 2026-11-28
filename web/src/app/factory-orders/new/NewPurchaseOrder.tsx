@@ -62,6 +62,11 @@ export function NewPurchaseOrder() {
           lines: chosen.map((l) => ({ saleOrderLineId: l.id, unitCost: entersCost ? costOf(l.id) : null })),
         },
       });
+      // Next.js keeps this page alive; clear it for the next factory order.
+      setSaving(false);
+      setSelected({});
+      setCosts({});
+      setNote("");
       router.push(`/factory-orders/view?number=${po.number}`);
     } catch (e) {
       setProblem(e);

@@ -44,6 +44,8 @@ public static partial class AdminEndpoints
                 nameof(Category) => [nameof(Category), nameof(CategoryItem)],
                 nameof(SaleOrder) => [nameof(SaleOrder), nameof(SaleOrderLine), nameof(SalePayment)],
                 nameof(PurchaseOrder) => [nameof(PurchaseOrder), nameof(PurchaseOrderLine)],
+                nameof(GoodsReceipt) => [nameof(GoodsReceipt), nameof(GoodsReceiptLine)],
+                nameof(Delivery) => [nameof(Delivery), nameof(DeliveryWorker)],
                 _ => [entityType],
             };
             query = query.Where(a => types.Contains(a.EntityType));
@@ -108,6 +110,26 @@ public static partial class AdminEndpoints
         var poNumbers = await db.PurchaseOrders.Where(p => poIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Number);
         foreach (var (id, poNumber) in poNumbers) Add(nameof(PurchaseOrder), id, poNumber);
         foreach (var l in poLines) Add(nameof(PurchaseOrderLine), l.Id, $"{poNumbers.GetValueOrDefault(l.PurchaseOrderId, "?")} · {l.ItemName}");
+
+        ids = IdsOf(nameof(Worker));
+        foreach (var w in await db.Workers.Where(w => ids.Contains(w.Id)).Select(w => new { w.Id, w.Number, w.Name }).ToListAsync())
+            Add(nameof(Worker), w.Id, $"{w.Number} {w.Name}");
+
+        // Receipts and deliveries by number; their lines and team members after them.
+        ids = IdsOf(nameof(GoodsReceiptLine));
+        var grLines = await db.GoodsReceiptLines.Where(l => ids.Contains(l.Id)).Select(l => new { l.Id, l.GoodsReceiptId }).ToListAsync();
+        var grIds = IdsOf(nameof(GoodsReceipt)).Concat(grLines.Select(l => l.GoodsReceiptId)).Distinct().ToArray();
+        var grNumbers = await db.GoodsReceipts.Where(g => grIds.Contains(g.Id)).ToDictionaryAsync(g => g.Id, g => g.Number);
+        foreach (var (id, n) in grNumbers) Add(nameof(GoodsReceipt), id, n);
+        foreach (var l in grLines) Add(nameof(GoodsReceiptLine), l.Id, grNumbers.GetValueOrDefault(l.GoodsReceiptId, "?"));
+
+        ids = IdsOf(nameof(DeliveryWorker));
+        var team = await db.Set<DeliveryWorker>().Where(t => ids.Contains(t.Id))
+            .Join(db.Workers, t => t.WorkerId, w => w.Id, (t, w) => new { t.Id, t.DeliveryId, w.Name }).ToListAsync();
+        var dlIds = IdsOf(nameof(Delivery)).Concat(team.Select(t => t.DeliveryId)).Distinct().ToArray();
+        var dlNumbers = await db.Deliveries.Where(d => dlIds.Contains(d.Id)).ToDictionaryAsync(d => d.Id, d => d.Number);
+        foreach (var (id, n) in dlNumbers) Add(nameof(Delivery), id, n);
+        foreach (var t in team) Add(nameof(DeliveryWorker), t.Id, $"{dlNumbers.GetValueOrDefault(t.DeliveryId, "?")} · {t.Name}");
 
         ids = IdsOf(nameof(AppUser));
         foreach (var u in await db.Users.Where(u => ids.Contains(u.Id)).Select(u => new { u.Id, u.FullName, u.UserName }).ToListAsync())

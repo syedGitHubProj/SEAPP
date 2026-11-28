@@ -11,7 +11,7 @@ export interface QuickField {
   label: string;
   required?: boolean;
   inputMode?: "text" | "tel" | "numeric";
-  type?: "text" | "password";
+  type?: "text" | "password" | "date";
   placeholder?: string;
   hint?: string;
   /** Makes the field a drop-down list. */

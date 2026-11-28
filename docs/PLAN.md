@@ -110,7 +110,7 @@ Each new client later means a new `.env`, a new database, one Caddy entry and, f
 | Create factory (purchase) orders against a Sale Order | ✓ (own, no cost, needs approval) | ✓ | ✓ |
 | Approve or reject factory orders, entering the factory cost | | ✓ | ✓ |
 | Add / edit factories | | ✓ | ✓ |
-| Receiving, deliveries, expense approval, cash book, reports | | ✓ | ✓ |
+| Receiving, deliveries, workers, expense approval, cash book, reports | | ✓ | ✓ |
 | Users, roles, settings, audit log, financial corrections | | | ✓ |
 
 Customers are created only on a Sale Order; no screen has an "Add customer" button.
@@ -224,7 +224,7 @@ Work is committed directly to `main` for now, with no pull requests (owner's dec
   - Payments: cash, bank transfer or card, with receipt numbers (RC-000001). No advance is required. A payment can't be more than the balance.
   - Manager/Admin: cancel a Sale Order with a reason (not once delivered or closed); give a refund with a reason (up to what was paid); reverse a payment or refund entered by mistake (a new entry the other way; the original stays, marked "Reversed").
   - Payment status: unpaid, part paid, paid or refunded, separate from the order status.
-  - Still sample data: receiving, deliveries, most dashboard figures and finance.
+  - Still sample data: finance and the money figures on the dashboards (Phase 4).
 - **3b. Factory orders (done, 2026-11-28):**
   - Factory orders are saved in the database, each against one Sale Order; every line points to the Sale Order line it is made for. One Sale Order can be split across several factories; a line is on only one active factory order (the database enforces it).
   - Manager/Admin place them with a factory cost per piece; they start as "Ordered".
@@ -234,7 +234,14 @@ Work is committed directly to `main` for now, with no pull requests (owner's dec
   - The Sale Order shows each line's factory order, and moves to "Factory ordered" once any line is on an approved factory order, and "In production" once every line is. Managers see the factory cost and the margin (once every line has a cost).
   - Cancelling a factory order needs a reason and frees its lines (Manager until received; Salesman only while waiting or rejected). A Sale Order with active factory orders can't be cancelled until they are.
   - Manager dashboard shows factory orders waiting for approval and late ones.
-- **3c. Receiving and delivery (next):** receiving goods from the factory (with inspection notes and an invoice photo), then delivery scheduling and proof of delivery.
+- **3c. Receiving and delivery (done, 2026-11-28, owner's choices):**
+  - **Workers** (Manager/Admin, Workers page): name, phone, address, role (Loader, Carpenter, Driver…), monthly salary and date of joining. Workers don't sign in; they are switched off, never deleted.
+  - **Receiving** (Manager/Admin): goods arrive per item, in parts if needed. Each receipt (GR-000001) lists the items that came, each Good or Damaged (damaged needs a note), the factory invoice number and an optional invoice photo. The factory order becomes "Partly received" then "Received"; once goods have arrived it can't be cancelled. Receipts are never changed.
+  - **Deliveries** (Manager/Admin): once every item of a Sale Order has arrived it shows "Received" and can be scheduled (DL-000001): date, address and a team of workers; one delivery under way at a time; it can be changed or cancelled (with a reason) before it happens.
+  - **Delivered** needs the receiver's name and a proof photo. The balance is collected at delivery (recorded as a payment). If money is still owed afterwards, a written reason is required.
+  - Sale Order status now runs: Confirmed → Factory ordered → In production → Received → Ready for delivery → Delivered → Closed (delivered and fully paid; a later payment closes it).
+  - Invoice and proof photos are stored like design photos (Spaces on the server) and served only to Manager/Admin.
+  - Manager dashboard: factory orders waiting for goods, scheduled deliveries, Sale Orders ready to schedule, deliveries without a team.
 - Purchase orders to factories, created against a sales order; each PO line linked to a sales-order line, with factory cost. Production tracking.
 - Goods receipt with inspection notes and a photo of the factory invoice.
 - Delivery scheduling, worker assignments, proof of delivery.

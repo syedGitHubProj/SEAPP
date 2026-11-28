@@ -61,6 +61,10 @@ export default function ReceiveAdvancePage() {
         },
       });
       clearDraft();
+      // Next.js keeps this page alive; start clean next time.
+      setSaving(false);
+      setAmountText("");
+      setNotes("");
       router.push(`/orders/new/done?number=${order.number}`);
     } catch (e) {
       setSaveError(e);

@@ -30,7 +30,8 @@
     "factories": "Factories",
     "newSaleShort": "New Sale",
     "settings": "Settings",
-    "auditLog": "Audit log"
+    "auditLog": "Audit log",
+    "workers": "Workers"
   },
   "roles": {
     "salesman": "Salesman",
@@ -86,12 +87,13 @@
     "inProduction": "In production",
     "late": "Late",
     "received": "Received",
-    "cancelled": "Cancelled"
+    "cancelled": "Cancelled",
+    "partlyReceived": "Partly received"
   },
   "deliveryStatus": {
     "scheduled": "Scheduled",
-    "outForDelivery": "Out for delivery",
-    "delivered": "Delivered"
+    "delivered": "Delivered",
+    "cancelled": "Cancelled"
   },
   "categories": {
     "all": "All",
@@ -150,8 +152,8 @@
       "subtitle": "This week at a glance",
       "salesWeek": "Sales (this week)",
       "collections": "Collections",
-      "factoryOrders": "Open factory orders",
-      "pendingDeliveries": "Pending deliveries",
+      "factoryOrders": "Waiting for goods",
+      "pendingDeliveries": "Deliveries scheduled",
       "approveOrders": "Approve Sale Orders",
       "approveOrdersHint": "Review & confirm",
       "factoryOrdersTile": "Factory orders",
@@ -169,9 +171,10 @@
       "todaySummary": "Today's summary",
       "todaySummaryHint": "In / out overview",
       "lateFactory": "{po} from {factory} is late (for {order}).",
-      "deliveryNoTeam": "Delivery for Sale Order {order} has no team assigned yet.",
+      "deliveryNoTeam": "Delivery {delivery} for {order} on {date} has no team yet.",
       "expenseWaiting": "1 expense is waiting for your approval.",
-      "waitingApproval": "{count, plural, one {# factory order waits} other {# factory orders wait}} for your approval"
+      "waitingApproval": "{count, plural, one {# factory order waits} other {# factory orders wait}} for your approval",
+      "readyToSchedule": "{count, plural, one {# Sale Order is} other {# Sale Orders are}} ready to schedule for delivery"
     },
     "admin": {
       "title": "Owner overview",
@@ -355,27 +358,45 @@
   },
   "receiving": {
     "title": "Receiving",
-    "subtitle": "Inspect goods from factories and photograph their invoices.",
+    "subtitle": "Goods arriving from factories: tick what came, note any damage and photograph the factory invoice.",
     "awaiting": "Waiting to arrive",
+    "noneAwaiting": "No factory orders are waiting for goods.",
     "expected": "Expected",
     "receive": "Receive",
+    "receiveFor": "Receive {number}",
     "received": "Recently received",
+    "noneReceived": "Nothing received yet.",
     "number": "Receipt no.",
     "factory": "Factory",
     "po": "PO no.",
+    "saleOrder": "For Sale Order",
     "date": "Date",
+    "items": "Items",
     "invoice": "Factory invoice",
     "condition": "Condition",
     "conditions": {
       "good": "Good",
-      "minorDamage": "Minor damage"
+      "damaged": "Damaged"
     },
+    "anyDamaged": "Damage noted",
+    "allGood": "All good",
     "receivedBy": "Received by",
-    "note": "Receiving goods with photos of factory invoices arrives in Phase 3."
+    "photo": "Invoice photo",
+    "viewPhoto": "View invoice photo",
+    "note": "Each receipt is kept as a record and can't be changed."
   },
   "deliveries": {
     "title": "Deliveries",
-    "subtitle": "Scheduled deliveries, teams and balances to collect.",
+    "subtitle": "Schedule deliveries once everything has arrived, pick the team and collect the balance.",
+    "ready": "Ready to schedule",
+    "noneReady": "No Sale Orders are waiting to be scheduled.",
+    "schedule": "Schedule",
+    "scheduleFor": "Schedule delivery for {number}",
+    "upcoming": "Scheduled",
+    "noneUpcoming": "No deliveries scheduled.",
+    "done": "Delivered",
+    "noneDone": "No deliveries yet.",
+    "number": "Delivery no.",
     "date": "Date",
     "customer": "Customer",
     "order": "Sale Order",
@@ -384,7 +405,7 @@
     "notAssigned": "Not assigned",
     "collect": "To collect",
     "status": "Status",
-    "note": "Scheduling, assigning workers and proof of delivery arrive in Phase 3."
+    "note": "A delivery is marked done with the receiver's name and a photo."
   },
   "expenses": {
     "title": "Expenses",
@@ -525,7 +546,10 @@
     "factoryCost": "Factory cost so far",
     "margin": "Margin before other costs",
     "marginPending": "Known once every item has a factory cost",
-    "costEach": "cost {amount} each"
+    "costEach": "cost {amount} each",
+    "deliveryScheduled": "Delivery {number} scheduled for {date}",
+    "deliveryDone": "Delivered ({number})",
+    "scheduleDelivery": "Schedule delivery"
   },
   "newPo": {
     "back": "Back to factory orders",
@@ -618,7 +642,12 @@
     "cannotChange": "This factory order can't be changed any more.",
     "notWaiting": "This factory order is no longer waiting for approval.",
     "cancelFactoryOrdersFirst": "Cancel its factory orders first.",
-    "alreadyOrdered": "Already on another factory order"
+    "alreadyOrdered": "Already on another factory order",
+    "notAwaitingGoods": "This factory order isn't waiting for goods.",
+    "notReadyForDelivery": "This Sale Order isn't ready for delivery, or already has one scheduled.",
+    "alreadyReceived": "Already received",
+    "damageNote": "Say what is damaged",
+    "unknownWorker": "Pick workers from the list"
   },
   "designEditor": {
     "newTitle": "New design",
@@ -814,10 +843,98 @@
     "reasonLabel": "Reason",
     "save": "Save",
     "close": "Close",
-    "late": "Late"
+    "late": "Late",
+    "receive": "Receive goods",
+    "arrivedOn": "Arrived ({receipt})"
   },
   "inlineForm": {
     "reasonLabel": "Reason",
     "close": "Close"
+  },
+  "newReceipt": {
+    "back": "Back to receiving",
+    "title": "Receive goods",
+    "subtitle": "{number} from {factory}, for Sale Order {saleOrder}",
+    "notFound": "This factory order isn't waiting for goods.",
+    "itemsTitle": "What arrived?",
+    "itemsHint": "Untick items that haven't come yet; they can be received later.",
+    "arrived": "Arrived: {item}",
+    "conditionOf": "Condition of {item}",
+    "noteOf": "Note for {item}",
+    "damageNoteHint": "Say what is wrong",
+    "alreadyIn": "Received on {receipt}",
+    "invoiceNo": "Factory invoice no.",
+    "photo": "Photo of the factory invoice",
+    "photoAdded": "Photo added",
+    "note": "Note (optional)",
+    "save": "Save receipt",
+    "saving": "Saving…",
+    "fillRequired": "Tick at least one item. A damaged item needs a note."
+  },
+  "deliveryForm": {
+    "back": "Back to deliveries",
+    "newTitle": "Schedule delivery",
+    "newSubtitle": "Sale Order {number} · {customer}",
+    "notReady": "This Sale Order isn't ready for delivery (every item must have arrived first).",
+    "date": "Delivery date",
+    "address": "Delivery address",
+    "team": "Team",
+    "teamHint": "Tick the workers going on this delivery.",
+    "noWorkers": "No workers yet. Add them under Workers.",
+    "note": "Note (optional)",
+    "save": "Schedule delivery"
+  },
+  "deliveryDetail": {
+    "back": "Back to deliveries",
+    "notFound": "Delivery {number} was not found.",
+    "title": "Delivery {number}",
+    "subtitle": "Sale Order {saleOrder} · {customer} · {phone}",
+    "status": "Status",
+    "date": "Delivery date",
+    "collect": "Balance to collect",
+    "team": "Team",
+    "address": "Address",
+    "items": "Items",
+    "note": "Note",
+    "noTeam": "No team assigned yet.",
+    "change": "Change",
+    "changeTitle": "Change date, address or team",
+    "cancel": "Cancel delivery",
+    "cancelTitle": "Cancel this delivery",
+    "cancelHint": "The Sale Order goes back to \"Received\" and can be scheduled again.",
+    "markDelivered": "Mark delivered",
+    "deliveredTitle": "Delivered to the customer",
+    "receivedBy": "Received by (name)",
+    "proof": "Proof photo (signed delivery note or the furniture in place)",
+    "photoAdded": "Photo added",
+    "collected": "Money collected now",
+    "collectedHint": "Balance before delivery: {amount}. Leave blank if nothing was collected.",
+    "owingReason": "Why deliver with money still owed?",
+    "owingHint": "The customer will still owe {amount}.",
+    "save": "Save",
+    "delivered": "Delivered on {date} to {name}",
+    "owing": "Delivered with money owing: {reason}",
+    "cancelled": "Cancelled: {reason}",
+    "viewProof": "View proof photo",
+    "moreThanBalance": "That's more than the balance."
+  },
+  "workers": {
+    "title": "Workers",
+    "subtitle": "Loaders, carpenters and drivers who go on deliveries. They don't sign in.",
+    "add": "Add worker",
+    "addTitle": "New worker",
+    "editTitle": "Edit worker",
+    "name": "Name",
+    "phone": "Phone",
+    "address": "Address",
+    "role": "Role",
+    "roleHint": "e.g. Loader, Carpenter, Driver",
+    "salary": "Monthly salary",
+    "joined": "Date of joining",
+    "number": "No.",
+    "empty": "No workers yet.",
+    "showInactive": "Show switched-off workers",
+    "switchOffConfirm": "Switch off {name}? They won't be offered for new deliveries.",
+    "help": "Salaries are seen only by Managers and Admin. Paying salaries comes with finance (Phase 4)."
   }
 }

@@ -108,6 +108,10 @@ app.MapCatalogEndpoints();
 app.MapPhotoEndpoints();
 app.MapSaleOrderEndpoints();
 app.MapPurchaseOrderEndpoints();
+app.MapReceivingEndpoints();
+app.MapDeliveryEndpoints();
+app.MapWorkerEndpoints();
+app.MapDocumentPhotoEndpoints();
 
 app.Run();
 

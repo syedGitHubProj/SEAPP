@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Ban, Factory, HandCoins, RotateCcw, Undo2 } from "lucide-react";
+import { ArrowLeft, Ban, CalendarPlus, Factory, HandCoins, RotateCcw, Truck, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
@@ -71,6 +71,11 @@ function Detail({ so, reload }: { so: SaleOrderDto; reload: () => void }) {
         subtitle={t("subtitle", { customer: so.customerName, date: date(so.orderDate), salesman: so.salesmanName })}
         actions={
           <span className="flex flex-wrap gap-2">
+            {manages && so.status === "received" && (
+              <LinkButton href={`/deliveries/new?so=${so.number}`}>
+                <CalendarPlus className="size-4" /> {t("scheduleDelivery")}
+              </LinkButton>
+            )}
             {canOrder && (
               <LinkButton href={`/factory-orders/new?so=${so.number}`} variant="secondary">
                 <Factory className="size-4" /> {t("createPo")}
@@ -94,6 +99,21 @@ function Detail({ so, reload }: { so: SaleOrderDto; reload: () => void }) {
           </span>
         }
       />
+
+      {so.deliveryNumber && (
+        <p role="status" className="mb-4 flex items-center gap-2 rounded-xl bg-brand-50 px-3 py-2 text-sm text-brand-900">
+          <Truck className="size-4 shrink-0" />
+          {manages ? (
+            <Link href={`/deliveries/view?number=${so.deliveryNumber}`} className="font-medium underline">
+              {so.deliveryStatus === "delivered" ? t("deliveryDone", { number: so.deliveryNumber }) : t("deliveryScheduled", { number: so.deliveryNumber, date: date(so.deliveryScheduledFor!) })}
+            </Link>
+          ) : so.deliveryStatus === "delivered" ? (
+            t("deliveryDone", { number: so.deliveryNumber })
+          ) : (
+            t("deliveryScheduled", { number: so.deliveryNumber, date: date(so.deliveryScheduledFor!) })
+          )}
+        </p>
+      )}
 
       {cancelled && (
         <p role="status" className="mb-4 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">

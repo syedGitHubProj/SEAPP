@@ -6,7 +6,8 @@ namespace SellEase.Api.Tests;
 
 public sealed record PoLineDto(
     Guid Id, Guid SaleOrderLineId, int SaleOrderLineNo, string? DesignCode, string? DesignName, string ItemName,
-    string? MaterialName, string? ColorName, int Quantity, decimal AgreedUnitPrice, decimal? UnitCost, decimal? TotalCost);
+    string? MaterialName, string? ColorName, int Quantity, decimal AgreedUnitPrice, decimal? UnitCost, decimal? TotalCost,
+    string? ReceiptNumber = null);
 public sealed record PurchaseOrderDto(
     Guid Id, string Number, string SaleOrderNumber, string CustomerName, Guid FactoryId, string FactoryName,
     string CreatedBy, Guid CreatedById, DateOnly OrderDate, DateOnly ExpectedDate, string? Note, string Status, bool IsLate,
@@ -20,14 +21,14 @@ public class PurchaseOrderTests(ApiFixture api)
 
     private SaleOrderTests Sales => new(api);
 
-    private static async Task<FactoryDto> NewFactoryAsync(HttpClient manager)
+    public static async Task<FactoryDto> NewFactoryAsync(HttpClient manager)
     {
         var response = await manager.PostAsJsonAsync("/api/factories", new { name = ApiFixture.UniqueName("Chiniot Works"), phone = "0300-6611223", city = "Chiniot" });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<FactoryDto>())!;
     }
 
-    private static async Task<PurchaseOrderDto> PlaceAsync(HttpClient client, object body)
+    public static async Task<PurchaseOrderDto> PlaceAsync(HttpClient client, object body)
     {
         var response = await client.PostAsJsonAsync("/api/purchase-orders", body);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);

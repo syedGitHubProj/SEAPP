@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Ban, Check, Hammer, Pencil, X } from "lucide-react";
+import { ArrowLeft, Ban, Check, Hammer, PackageCheck, Pencil, X } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
@@ -54,6 +54,8 @@ function Detail({ po, reload }: { po: PurchaseOrderDto; reload: () => void }) {
   const waiting = po.status === "pendingApproval";
   const closed = po.status === "received" || po.status === "cancelled";
   const canChange = manages ? !closed : waiting || po.status === "rejected";
+  // Once goods have arrived the factory order can't be cancelled.
+  const canCancel = canChange && po.status !== "partlyReceived";
 
   return (
     <>
@@ -80,12 +82,17 @@ function Detail({ po, reload }: { po: PurchaseOrderDto; reload: () => void }) {
                 <Hammer className="size-4" /> {t("startProduction")}
               </Button>
             )}
+            {manages && ["ordered", "inProduction", "partlyReceived"].includes(po.status) && (
+              <LinkButton href={`/receiving/new?po=${po.number}`}>
+                <PackageCheck className="size-4" /> {t("receive")}
+              </LinkButton>
+            )}
             {canChange && (
               <Button variant="secondary" onClick={() => setPanel("edit")}>
                 <Pencil className="size-4" /> {t("edit")}
               </Button>
             )}
-            {canChange && (
+            {canCancel && (
               <Button variant="ghost" className="text-red-700" onClick={() => setPanel("cancel")}>
                 <Ban className="size-4" /> {t("cancel")}
               </Button>
@@ -149,8 +156,9 @@ function Detail({ po, reload }: { po: PurchaseOrderDto; reload: () => void }) {
           {po.lines.map((l) => (
             <div key={l.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 p-4 text-sm">
               <div className="min-w-0">
-                <div className="font-medium">
+                <div className="flex flex-wrap items-center gap-2 font-medium">
                   {l.itemName} <span className="text-zinc-500">× {l.quantity}</span>
+                  {l.receiptNumber && <PoStatusBadge status="received" />}
                 </div>
                 <div className="text-xs text-zinc-500">{[l.designCode, l.designName, l.materialName, l.colorName].filter(Boolean).join(" · ")}</div>
               </div>
