@@ -6,9 +6,9 @@ import { useState } from "react";
 import { QuickAddForm } from "@/components/QuickAddForm";
 import { SwitchActiveButton } from "@/components/SwitchActiveButton";
 import { ResponsiveTable } from "@/components/ResponsiveTable";
-import { Badge, Button, Card, LoadState, PageHeader, PrototypeNote } from "@/components/ui";
+import { Badge, Button, Card, LoadState, Money, PageHeader, PrototypeNote } from "@/components/ui";
 import { api, errorKey, useApiQuery } from "@/lib/api";
-import type { FactoryDto, PurchaseOrderDto } from "@/lib/api-types";
+import type { FactoryBalanceDto, FactoryDto, PurchaseOrderDto } from "@/lib/api-types";
 import { useCan } from "@/lib/session";
 
 type Editing = { mode: "add" } | { mode: "edit"; factory: FactoryDto } | null;
@@ -19,6 +19,8 @@ export default function FactoriesPage() {
   const te = useTranslations("errors");
   const canEdit = useCan("factories.edit");
   const purchaseOrders = useApiQuery<PurchaseOrderDto[]>(canEdit ? "/api/purchase-orders?take=300" : null).data ?? [];
+  // Ordered, received, paid and still owed per factory, from the books.
+  const balances = new Map((useApiQuery<FactoryBalanceDto[]>(canEdit ? "/api/finance/factories" : null).data ?? []).map((b) => [b.factoryId, b]));
   const [showInactive, setShowInactive] = useState(false);
   const [editing, setEditing] = useState<Editing>(null);
   const [problem, setProblem] = useState<unknown>(null);
@@ -30,7 +32,7 @@ export default function FactoriesPage() {
     return <Card className="p-6 text-center text-sm text-zinc-600">{t("noAccess")}</Card>;
   }
 
-  // Factory orders not yet received or cancelled (from the newest 300). What is owed to each factory comes in Phase 4.
+  // Factory orders not yet received or cancelled (from the newest 300).
   const openOrders = (id: string) =>
     purchaseOrders.filter((p) => p.factoryId === id && p.status !== "received" && p.status !== "cancelled").length;
 
@@ -119,6 +121,16 @@ export default function FactoriesPage() {
             { key: "city", label: t("city"), render: (f) => f.city },
             { key: "speciality", label: t("speciality"), render: (f) => <span className="text-zinc-600">{f.speciality || tc("none")}</span> },
             { key: "open", label: t("openOrders"), align: "end", render: (f) => openOrders(f.id) },
+            { key: "paid", label: t("paid"), align: "end", render: (f) => <Money amount={balances.get(f.id)?.paid ?? 0} /> },
+            {
+              key: "owed",
+              label: t("owed"),
+              align: "end",
+              render: (f) => {
+                const owed = balances.get(f.id)?.owed ?? 0;
+                return <Money amount={owed} className={owed > 0 ? "font-semibold text-red-700" : owed < 0 ? "text-brand-800" : ""} />;
+              },
+            },
             {
               key: "edit",
               label: tc("edit"),

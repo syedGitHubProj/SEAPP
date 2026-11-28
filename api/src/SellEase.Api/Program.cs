@@ -21,6 +21,7 @@ builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
 builder.Services.AddScoped<AuditInterceptor>();
 builder.Services.AddScoped<AuditLog>();
 builder.Services.AddScoped<NumberSequences>();
+builder.Services.AddScoped<SellEase.Api.Finance.Ledger>();
 builder.Services.AddDbContext<AppDbContext>((sp, options) => options
     .UseNpgsql(builder.Configuration.GetConnectionString("Default"))
     .AddInterceptors(sp.GetRequiredService<AuditInterceptor>()));
@@ -98,6 +99,20 @@ app.UseForwardedHeaders();
 app.UseAuthentication();
 app.UseAuthorization();
 
+// A money movement on a day whose cash is closed is refused with a clear answer.
+app.Use(async (context, next) =>
+{
+    try
+    {
+        await next(context);
+    }
+    catch (SellEase.Api.Finance.DayClosedException) when (!context.Response.HasStarted)
+    {
+        context.Response.StatusCode = StatusCodes.Status409Conflict;
+        await context.Response.WriteAsJsonAsync(new { error = "dayClosed" });
+    }
+});
+
 // Simple liveness check used by Docker, Caddy and uptime monitoring.
 app.MapGet("/health", () => Results.Ok(new { status = "ok", app = "SellEase" })).AllowAnonymous();
 app.MapAuthEndpoints();
@@ -112,6 +127,7 @@ app.MapReceivingEndpoints();
 app.MapDeliveryEndpoints();
 app.MapWorkerEndpoints();
 app.MapDocumentPhotoEndpoints();
+SellEase.Api.Finance.FinanceEndpoints.MapFinanceEndpoints(app);
 
 app.Run();
 

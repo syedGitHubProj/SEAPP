@@ -3,6 +3,7 @@ using SellEase.Api.Auth;
 using SellEase.Api.Common;
 using SellEase.Api.Data;
 using SellEase.Api.Domain;
+using SellEase.Api.Finance;
 using SellEase.Api.Photos;
 
 namespace SellEase.Api.Sales;
@@ -77,7 +78,7 @@ public static class ReceivingEndpoints
         }).ToList();
     }
 
-    private static async Task<IResult> CreateAsync(GoodsReceiptInput input, AppDbContext db, NumberSequences numbers, ICurrentUser me)
+    private static async Task<IResult> CreateAsync(GoodsReceiptInput input, AppDbContext db, NumberSequences numbers, ICurrentUser me, Ledger ledger)
     {
         var v = new Validator()
             .Optional("factoryInvoiceNo", input.FactoryInvoiceNo, 100)
@@ -98,6 +99,7 @@ public static class ReceivingEndpoints
         var alreadyIn = (await db.GoodsReceiptLines.Where(r => poLineIds.Contains(r.PurchaseOrderLineId)).Select(r => r.PurchaseOrderLineId).ToListAsync()).ToHashSet();
         var receipt = new GoodsReceipt
         {
+            Id = Guid.CreateVersion7(),
             Number = "",
             PurchaseOrderId = po.Id,
             ReceivedOn = BusinessTime.Today,
@@ -126,6 +128,9 @@ public static class ReceivingEndpoints
 
         receipt.Number = await numbers.NextAsync(NumberSequences.GoodsReceipt);
         db.GoodsReceipts.Add(receipt);
+        // At factory cost: what arrived is now stock, and owed to the factory.
+        var cost = receipt.Lines.Sum(l => po.Lines.First(x => x.Id == l.PurchaseOrderLineId) is var x ? (x.UnitCost ?? 0) * x.Quantity : 0);
+        await ledger.PostGoodsReceivedAsync(receipt, po, cost);
         var allIn = po.Lines.All(x => alreadyIn.Contains(x.Id) || lines.Any(l => l.PurchaseOrderLineId == x.Id));
         po.Status = allIn ? PurchaseOrderStatus.Received : PurchaseOrderStatus.PartlyReceived;
         po.UpdatedAt = DateTimeOffset.UtcNow;

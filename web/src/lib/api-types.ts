@@ -347,3 +347,65 @@ export interface DeliveryDto {
   cancelReason: string | null;
   version: number;
 }
+
+/** An expense category (an expense account). */
+export interface ExpenseCategoryDto {
+  id: string;
+  code: string;
+  name: string;
+}
+
+/** Money spent running the showroom (salaries included). Reversed, never deleted. */
+export interface ExpenseDto {
+  id: string;
+  number: string;
+  date: string;
+  categoryId: string;
+  category: string;
+  description: string;
+  amount: number;
+  method: PaymentMethod;
+  enteredBy: string;
+  workerId: string | null;
+  workerName: string | null;
+  /** First day of the month a salary is for. */
+  salaryMonth: string | null;
+  isReversed: boolean;
+  reversedReason: string | null;
+}
+
+export interface FactoryPaymentDto {
+  id: string;
+  number: string;
+  date: string;
+  factoryId: string;
+  factoryName: string;
+  purchaseOrderNumber: string | null;
+  amount: number;
+  method: PaymentMethod;
+  note: string | null;
+  paidBy: string;
+  isReversed: boolean;
+  reversedReason: string | null;
+}
+
+/** What each factory has been ordered, delivered to us, paid, and is still owed (below zero: paid in advance). */
+export interface FactoryBalanceDto {
+  factoryId: string;
+  number: string;
+  name: string;
+  orderedCost: number;
+  received: number;
+  paid: number;
+  owed: number;
+}
+
+export type MoneyAccountKey = "cash" | "bank" | "card";
+
+export interface CashBookDto {
+  date: string;
+  isToday: boolean;
+  accounts: { key: MoneyAccountKey; name: string; opening: number; in: number; out: number; closing: number }[];
+  movements: { entryNumber: string; at: string; description: string; account: MoneyAccountKey; in: number; out: number; sourceType: string }[];
+  closing: { id: string; date: string; bookCash: number; countedCash: number; difference: number; reason: string | null; closedBy: string; closedAt: string } | null;
+}

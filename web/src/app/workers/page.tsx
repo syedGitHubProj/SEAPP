@@ -1,22 +1,26 @@
 "use client";
 
-import { Pencil, Plus } from "lucide-react";
+import { Banknote, Pencil, Plus } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
+import { SaveForm } from "@/components/InlineForm";
+import { PaymentMethodPicker } from "@/components/PaymentMethodPicker";
 import { QuickAddForm } from "@/components/QuickAddForm";
 import { ResponsiveTable } from "@/components/ResponsiveTable";
 import { SwitchActiveButton } from "@/components/SwitchActiveButton";
 import { Badge, Button, Card, LoadState, Money, PageHeader, PrototypeNote } from "@/components/ui";
 import { api, errorKey, useApiQuery } from "@/lib/api";
-import type { WorkerDto } from "@/lib/api-types";
+import type { ExpenseDto, PaymentMethod, WorkerDto } from "@/lib/api-types";
 import { parseAmount } from "@/lib/catalog";
+import { businessToday } from "@/lib/dates";
 import { useCan } from "@/lib/session";
 
-type Editing = { mode: "add" } | { mode: "edit"; worker: WorkerDto } | null;
+type Editing = { mode: "add" } | { mode: "edit"; worker: WorkerDto } | { mode: "salary"; worker: WorkerDto } | null;
 
 /** Manager and Admin keep the workers who go on deliveries. Workers don't sign in. */
 export default function WorkersPage() {
   const t = useTranslations("workers");
+  const ts = useTranslations("salary");
   const tc = useTranslations("common");
   const te = useTranslations("errors");
   const format = useFormatter();
@@ -60,7 +64,16 @@ export default function WorkersPage() {
         }
       />
 
-      {editing !== null && (
+      {editing?.mode === "salary" && (
+        <PaySalary
+          key={editing.worker.id}
+          worker={editing.worker}
+          onCancel={() => setEditing(null)}
+          onDone={() => setEditing(null)}
+        />
+      )}
+
+      {editing !== null && editing.mode !== "salary" && (
         <QuickAddForm
           key={editing.mode === "edit" ? editing.worker.id : "add"}
           title={editing.mode === "edit" ? t("editTitle") : t("addTitle")}
@@ -135,6 +148,11 @@ export default function WorkersPage() {
               align: "end",
               render: (w) => (
                 <span className="inline-flex flex-wrap justify-end gap-1">
+                  {w.isActive && (
+                    <Button variant="ghost" className="min-h-9 px-2" onClick={() => setEditing({ mode: "salary", worker: w })} aria-label={ts("payFor", { name: w.name })}>
+                      <Banknote className="size-4" />
+                    </Button>
+                  )}
                   <Button variant="ghost" className="min-h-9 px-2" onClick={() => setEditing({ mode: "edit", worker: w })} aria-label={`${tc("edit")} ${w.name}`}>
                     <Pencil className="size-4" />
                   </Button>
@@ -160,5 +178,56 @@ export default function WorkersPage() {
       )}
       <PrototypeNote>{t("help")}</PrototypeNote>
     </>
+  );
+}
+
+/** Pays a worker's salary for a month (an expense under Salaries), and shows what was paid before. */
+function PaySalary({ worker, onDone, onCancel }: { worker: WorkerDto; onDone: () => void; onCancel: () => void }) {
+  const t = useTranslations("salary");
+  const format = useFormatter();
+  const history = useApiQuery<ExpenseDto[]>(`/api/workers/${worker.id}/salaries`);
+  const [month, setMonth] = useState(businessToday().slice(0, 7));
+  const [amountText, setAmountText] = useState(worker.monthlySalary === null ? "" : String(worker.monthlySalary));
+  const [method, setMethod] = useState<PaymentMethod>("cash");
+  const [note, setNote] = useState("");
+  const amount = parseAmount(amountText);
+  const inputClass = "min-h-11 w-full rounded-xl border border-black/10 bg-white px-3 text-sm";
+  return (
+    <SaveForm
+      title={t("title", { name: worker.name })}
+      canSave={month !== "" && amount !== null && amount > 0}
+      saveText={t("save")}
+      onCancel={onCancel}
+      onSave={() => api(`/api/workers/${worker.id}/salary`, { method: "POST", json: { month: `${month}-01`, amount, method, note } }).then(onDone)}
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="text-sm">
+          <span className="mb-1 block font-semibold">{t("month")} *</span>
+          <input type="month" className={inputClass} value={month} onChange={(e) => setMonth(e.target.value)} />
+        </label>
+        <label className="text-sm">
+          <span className="mb-1 block font-semibold">{t("amount")} *</span>
+          <input inputMode="numeric" className={`${inputClass} font-semibold tabular-nums`} value={amountText} onChange={(e) => setAmountText(e.target.value)} />
+        </label>
+      </div>
+      <PaymentMethodPicker value={method} onChange={setMethod} noCard />
+      <label className="mt-3 block text-sm">
+        <span className="mb-1 block font-semibold">{t("note")}</span>
+        <input className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} />
+      </label>
+      <h3 className="mt-4 text-sm font-semibold">{t("history")}</h3>
+      {(history.data ?? []).length === 0 ? (
+        <p className="text-sm text-zinc-500">{t("none")}</p>
+      ) : (
+        <ul className="text-sm">
+          {history.data!.map((e) => (
+            <li key={e.id} className={`flex justify-between gap-2 ${e.isReversed ? "text-zinc-400 line-through" : ""}`}>
+              <span>{e.salaryMonth ? format.dateTime(new Date(`${e.salaryMonth}T00:00:00`), { month: "long", year: "numeric" }) : ""}</span>
+              <Money amount={e.amount} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </SaveForm>
   );
 }

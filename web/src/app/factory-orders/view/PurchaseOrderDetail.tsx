@@ -1,15 +1,16 @@
 "use client";
 
-import { ArrowLeft, Ban, Check, Hammer, PackageCheck, Pencil, X } from "lucide-react";
+import { ArrowLeft, Ban, Banknote, Check, Hammer, PackageCheck, Pencil, RotateCcw, X } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 import { ReasonForm, SaveForm } from "@/components/InlineForm";
+import { PaymentMethodPicker } from "@/components/PaymentMethodPicker";
 import { PoStatusBadge } from "@/components/StatusBadge";
-import { Button, Card, LinkButton, LoadState, Money, PageHeader } from "@/components/ui";
+import { Badge, Button, Card, LinkButton, LoadState, Money, PageHeader } from "@/components/ui";
 import { api, errorKey, useApiQuery } from "@/lib/api";
-import type { FactoryDto, PurchaseOrderDto } from "@/lib/api-types";
+import type { FactoryDto, FactoryPaymentDto, PaymentMethod, PurchaseOrderDto } from "@/lib/api-types";
 import { parseAmount } from "@/lib/catalog";
 import { useCan } from "@/lib/session";
 
@@ -177,6 +178,8 @@ function Detail({ po, reload }: { po: PurchaseOrderDto; reload: () => void }) {
         </Card>
       </section>
 
+      {po.totalCost !== null && manages && <FactoryPayments po={po} />}
+
       <Card className="mt-5 ms-auto max-w-sm p-4">
         <dl className="space-y-1.5 text-sm">
           <div className="flex justify-between"><dt className="text-zinc-600">{t("sellingTotal")}</dt><dd><Money amount={po.sellingTotal} /></dd></div>
@@ -281,6 +284,102 @@ function EditForm({
       </label>
       <label className="block text-sm">
         <span className="mb-1 block font-semibold">{tn("note")}</span>
+        <input className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} />
+      </label>
+    </SaveForm>
+  );
+}
+
+/** What has been paid to the factory for this factory order; Manager/Admin pay and reverse here. */
+function FactoryPayments({ po }: { po: PurchaseOrderDto }) {
+  const t = useTranslations("factoryPay");
+  const tpm = useTranslations("paymentMethod");
+  const format = useFormatter();
+  const { data, reload } = useApiQuery<FactoryPaymentDto[]>(`/api/finance/factory-payments?purchaseOrder=${po.number}`);
+  const [panel, setPanel] = useState<{ kind: "pay" } | { kind: "reverse"; payment: FactoryPaymentDto } | null>(null);
+  const payments = data ?? [];
+  const paid = payments.filter((p) => !p.isReversed).reduce((s, p) => s + p.amount, 0);
+  const left = (po.totalCost ?? 0) - paid;
+  const done = () => {
+    setPanel(null);
+    reload();
+  };
+
+  return (
+    <section className="mt-5" aria-label={t("title")}>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold text-brand-900">{t("title")}</h2>
+        {left > 0 && po.status !== "cancelled" && (
+          <Button variant="secondary" onClick={() => setPanel({ kind: "pay" })}>
+            <Banknote className="size-4" /> {t("pay")}
+          </Button>
+        )}
+      </div>
+      {panel?.kind === "pay" && <PayFactory po={po} left={left} onCancel={() => setPanel(null)} onDone={done} />}
+      {panel?.kind === "reverse" && (
+        <ReasonForm
+          title={t("reverseTitle", { number: panel.payment.number })}
+          hint={t("reverseHint")}
+          confirm={t("reverseLabel", { number: panel.payment.number })}
+          onCancel={() => setPanel(null)}
+          onSave={(reason) => api(`/api/finance/factory-payments/${panel.payment.id}/reverse`, { method: "POST", json: { reason } }).then(done)}
+        />
+      )}
+      <Card className="divide-y divide-black/5">
+        {payments.length === 0 && <p className="p-4 text-sm text-zinc-600">{t("none")}</p>}
+        {payments.map((p) => (
+          <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 p-4 text-sm">
+            <div className={p.isReversed ? "text-zinc-400 line-through" : ""}>
+              <span className="font-medium">{p.number}</span> · {format.dateTime(new Date(`${p.date}T00:00:00`), { dateStyle: "medium" })} · {tpm(p.method)} · {p.paidBy}
+              {p.note && <span className="block text-xs text-zinc-500">{p.note}</span>}
+            </div>
+            <span className="flex items-center gap-2">
+              {p.isReversed && <Badge tone="gray">{t("reversed")}</Badge>}
+              <Money amount={p.amount} className="font-semibold" />
+              {!p.isReversed && (
+                <Button variant="ghost" className="min-h-9 px-2" aria-label={t("reverseLabel", { number: p.number })} onClick={() => setPanel({ kind: "reverse", payment: p })}>
+                  <RotateCcw className="size-4" />
+                </Button>
+              )}
+            </span>
+          </div>
+        ))}
+        {payments.length > 0 && (
+          <div className="flex justify-between p-4 text-sm font-semibold">
+            <span>{t("paid")}</span>
+            <Money amount={paid} />
+          </div>
+        )}
+      </Card>
+    </section>
+  );
+}
+
+function PayFactory({ po, left, onDone, onCancel }: { po: PurchaseOrderDto; left: number; onDone: () => void; onCancel: () => void }) {
+  const t = useTranslations("factoryPay");
+  const format = useFormatter();
+  const [amountText, setAmountText] = useState("");
+  const [method, setMethod] = useState<PaymentMethod>("bank");
+  const [note, setNote] = useState("");
+  const amount = parseAmount(amountText);
+  return (
+    <SaveForm
+      title={t("payTitle", { factory: po.factoryName, number: po.number })}
+      hint={t("payHint", { amount: format.number(left) })}
+      canSave={amount !== null && amount > 0 && amount <= left}
+      saveText={t("save")}
+      onCancel={onCancel}
+      onSave={() => api("/api/finance/factory-payments", { method: "POST", json: { purchaseOrderNumber: po.number, amount, method, note } }).then(onDone)}
+      messages={{ moreThanOrder: t("moreThanOrder") }}
+    >
+      <label className="block text-sm">
+        <span className="mb-1 block font-semibold">{t("amount")} *</span>
+        <input inputMode="numeric" className={`${inputClass} font-semibold tabular-nums`} value={amountText} onChange={(e) => setAmountText(e.target.value)} />
+      </label>
+      {amount !== null && amount > left && <p className="mt-1 text-xs text-red-700">{t("moreThanOrder")}</p>}
+      <PaymentMethodPicker value={method} onChange={setMethod} noCard />
+      <label className="mt-3 block text-sm">
+        <span className="mb-1 block font-semibold">{t("note")}</span>
         <input className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} />
       </label>
     </SaveForm>

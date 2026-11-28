@@ -5,6 +5,7 @@ using SellEase.Api.Auth;
 using SellEase.Api.Common;
 using SellEase.Api.Data;
 using SellEase.Api.Domain;
+using SellEase.Api.Finance;
 
 namespace SellEase.Api.Sales;
 
@@ -61,6 +62,9 @@ public static class SaleOrderEndpoints
     /// <summary>Manager and Admin see every order; a Salesman only their own.</summary>
     private static bool SeesAll(ClaimsPrincipal user) => Permissions.RolesWith(Permissions.OperationsManage).Any(user.IsInRole);
     private static bool SeesPrices(ClaimsPrincipal user) => Permissions.RolesWith(Permissions.CatalogPrices).Any(user.IsInRole);
+
+    /// <summary>The furniture has reached the customer (money now settles what they owe, not an advance).</summary>
+    public static bool IsDelivered(SaleOrder o) => o.Status is SaleOrderStatus.Delivered or SaleOrderStatus.Closed;
 
     public static decimal PaidOf(IEnumerable<SalePayment> payments) => payments.Sum(p => p.Direction * p.Amount);
 
@@ -191,6 +195,7 @@ public static class SaleOrderEndpoints
 
     internal static SalePayment NewEntry(string number, SaleOrder o, PaymentKind kind, MoneyInput input, Guid by) => new()
     {
+        Id = Guid.CreateVersion7(),
         Number = number,
         SaleOrderId = o.Id,
         Kind = kind,
@@ -202,7 +207,7 @@ public static class SaleOrderEndpoints
     };
 
     private static async Task<IResult> CreateAsync(
-        SaleOrderInput input, AppDbContext db, NumberSequences numbers, ICurrentUser me, ClaimsPrincipal user)
+        SaleOrderInput input, AppDbContext db, NumberSequences numbers, ICurrentUser me, ClaimsPrincipal user, Ledger ledger)
     {
         var v = new Validator().Optional("note", input.Note, 1000);
         var today = BusinessTime.Today;
@@ -224,7 +229,7 @@ public static class SaleOrderEndpoints
         var otherIds = lines.Where(l => l.OtherItemId is not null).Select(l => l.OtherItemId!.Value).Distinct().ToArray();
         var others = await db.OtherItems.Where(i => otherIds.Contains(i.Id) && i.IsActive).ToDictionaryAsync(i => i.Id);
 
-        var order = new SaleOrder { Number = "", OrderDate = today, DeliveryDate = input.DeliveryDate ?? today, Note = Validator.Clean(input.Note) };
+        var order = new SaleOrder { Id = Guid.CreateVersion7(), Number = "", OrderDate = today, DeliveryDate = input.DeliveryDate ?? today, Note = Validator.Clean(input.Note) };
         var groupsWithSurcharge = new HashSet<int>();
         for (var i = 0; i < lines.Length; i++)
         {
@@ -292,7 +297,12 @@ public static class SaleOrderEndpoints
         order.SalesmanId = userId;
         order.BranchId = await db.Users.Where(u => u.Id == userId).Select(u => u.BranchId).SingleAsync();
         if (advance is not null)
-            order.Payments.Add(NewEntry(await numbers.NextAsync(NumberSequences.Receipt), order, PaymentKind.Payment, advance, userId));
+        {
+            var payment = NewEntry(await numbers.NextAsync(NumberSequences.Receipt), order, PaymentKind.Payment, advance, userId);
+            order.Payments.Add(payment);
+            db.SalePayments.Add(payment); // a new entry, even though its id is already set
+            await ledger.PostCustomerMoneyAsync(payment, order, delivered: false);
+        }
         db.SaleOrders.Add(order);
 
         return await db.SaveOrConflictAsync()
@@ -300,7 +310,7 @@ public static class SaleOrderEndpoints
     }
 
     private static async Task<IResult> TakePaymentAsync(
-        string number, MoneyInput input, AppDbContext db, NumberSequences numbers, ICurrentUser me, ClaimsPrincipal user)
+        string number, MoneyInput input, AppDbContext db, NumberSequences numbers, ICurrentUser me, ClaimsPrincipal user, Ledger ledger)
     {
         var order = await FindAsync(db, number, user, me);
         if (order is null) return Results.NotFound();
@@ -310,7 +320,10 @@ public static class SaleOrderEndpoints
         if (v.IsValid && input.Amount > order.Total - PaidOf(order.Payments)) v.Add("amount", "moreThanBalance");
         if (!v.IsValid) return v.Problem();
 
-        order.Payments.Add(NewEntry(await numbers.NextAsync(NumberSequences.Receipt), order, PaymentKind.Payment, input, me.Id!.Value));
+        var payment = NewEntry(await numbers.NextAsync(NumberSequences.Receipt), order, PaymentKind.Payment, input, me.Id!.Value);
+        order.Payments.Add(payment);
+        db.SalePayments.Add(payment); // a new entry, even though its id is already set
+        await ledger.PostCustomerMoneyAsync(payment, order, IsDelivered(order));
         order.UpdatedAt = DateTimeOffset.UtcNow;
         // A delivered order is closed once it is fully paid.
         if (order.Status == SaleOrderStatus.Delivered && PaidOf(order.Payments) >= order.Total) order.Status = SaleOrderStatus.Closed;
@@ -319,7 +332,7 @@ public static class SaleOrderEndpoints
 
     /// <summary>Gives money back to the customer (for example after a cancellation). The reason is required.</summary>
     private static async Task<IResult> RefundAsync(
-        string number, MoneyInput input, AppDbContext db, NumberSequences numbers, ICurrentUser me, ClaimsPrincipal user)
+        string number, MoneyInput input, AppDbContext db, NumberSequences numbers, ICurrentUser me, ClaimsPrincipal user, Ledger ledger)
     {
         var order = await FindAsync(db, number, user, me);
         if (order is null) return Results.NotFound();
@@ -328,14 +341,17 @@ public static class SaleOrderEndpoints
         if (v.IsValid && input.Amount > PaidOf(order.Payments)) v.Add("amount", "moreThanPaid");
         if (!v.IsValid) return v.Problem();
 
-        order.Payments.Add(NewEntry(await numbers.NextAsync(NumberSequences.Receipt), order, PaymentKind.Refund, input, me.Id!.Value));
+        var refund = NewEntry(await numbers.NextAsync(NumberSequences.Receipt), order, PaymentKind.Refund, input, me.Id!.Value);
+        order.Payments.Add(refund);
+        db.SalePayments.Add(refund); // a new entry, even though its id is already set
+        await ledger.PostCustomerMoneyAsync(refund, order, IsDelivered(order));
         order.UpdatedAt = DateTimeOffset.UtcNow;
         return await db.SaveOrConflictAsync() ?? Results.Ok(await ToDtoAsync(db, order, SeesPrices(user)));
     }
 
     /// <summary>Undoes a payment or refund entered by mistake, with a new entry the other way. The original stays.</summary>
     private static async Task<IResult> ReverseAsync(
-        string number, Guid paymentId, ReverseInput input, AppDbContext db, NumberSequences numbers, ICurrentUser me, ClaimsPrincipal user)
+        string number, Guid paymentId, ReverseInput input, AppDbContext db, NumberSequences numbers, ICurrentUser me, ClaimsPrincipal user, Ledger ledger)
     {
         var order = await FindAsync(db, number, user, me);
         var original = order?.Payments.FirstOrDefault(p => p.Id == paymentId);
@@ -349,8 +365,9 @@ public static class SaleOrderEndpoints
         if (PaidOf(order.Payments) - original.Direction * original.Amount < 0)
             return Results.Conflict(new { error = "reverseRefundFirst" });
 
-        order.Payments.Add(new SalePayment
+        var reversal = new SalePayment
         {
+            Id = Guid.CreateVersion7(),
             Number = await numbers.NextAsync(NumberSequences.Receipt),
             SaleOrderId = order.Id,
             Kind = PaymentKind.Reversal,
@@ -360,7 +377,10 @@ public static class SaleOrderEndpoints
             TakenById = me.Id!.Value,
             Note = input.Reason!.Trim(),
             ReversesPaymentId = original.Id,
-        });
+        };
+        order.Payments.Add(reversal);
+        db.SalePayments.Add(reversal); // a new entry, even though its id is already set
+        await ledger.PostCustomerMoneyAsync(reversal, order, IsDelivered(order));
         order.UpdatedAt = DateTimeOffset.UtcNow;
         return await db.SaveOrConflictAsync() ?? Results.Ok(await ToDtoAsync(db, order, SeesPrices(user)));
     }

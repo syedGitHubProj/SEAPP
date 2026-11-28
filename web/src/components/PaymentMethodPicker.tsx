@@ -11,13 +11,24 @@ const methods: { id: PaymentMethod; icon: typeof Banknote }[] = [
 ];
 
 /** Cash, bank transfer or card: three big buttons, one pressed. */
-export function PaymentMethodPicker({ value, onChange }: { value: PaymentMethod; onChange: (m: PaymentMethod) => void }) {
+export function PaymentMethodPicker({
+  value,
+  onChange,
+  noCard = false,
+  label,
+}: {
+  value: PaymentMethod;
+  onChange: (m: PaymentMethod) => void;
+  /** Money we pay out goes by cash or bank only. */
+  noCard?: boolean;
+  label?: string;
+}) {
   const t = useTranslations("paymentMethod");
   return (
     <fieldset className="mt-5">
-      <legend className="mb-2 text-sm font-semibold">{t("label")}</legend>
-      <div className="grid grid-cols-3 gap-2">
-        {methods.map((m) => (
+      <legend className="mb-2 text-sm font-semibold">{label ?? t("label")}</legend>
+      <div className={`grid gap-2 ${noCard ? "grid-cols-2" : "grid-cols-3"}`}>
+        {methods.filter((m) => !noCard || m.id !== "card").map((m) => (
           <button
             key={m.id}
             type="button"

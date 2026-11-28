@@ -38,10 +38,18 @@ public static class DatabaseSetup
                 db.Categories.Add(new Category { Name = names[i], SortOrder = i + 1 });
         }
 
+        // The chart of accounts: fixed accounts the app posts to, and the starting expense categories.
+        var accountCodes = (await db.Accounts.Select(a => a.Code).ToListAsync(ct)).ToHashSet();
+        foreach (var a in ChartOfAccounts.Starting.Where(a => !accountCodes.Contains(a.Code)))
+            db.Accounts.Add(a);
+
         var existing = await db.NumberSequences.Select(s => s.Prefix).ToListAsync(ct);
         foreach (var prefix in NumberSequences.All.Except(existing))
             db.NumberSequences.Add(new NumberSequence { Prefix = prefix });
 
         await db.SaveChangesAsync(ct);
+
+        // Journal entries for anything recorded before the ledger existed.
+        await Finance.LedgerBackfill.RunAsync(db, services.GetRequiredService<Finance.Ledger>(), ct);
     }
 }

@@ -23,21 +23,12 @@ import type { ReactNode } from "react";
 import { DesignImage } from "@/components/DesignArt";
 import { OrderStatusBadge } from "@/components/StatusBadge";
 import { Card, Money, PageHeader, StatCard } from "@/components/ui";
-import {
-  auditEvents,
-  cashBook,
-  customers,
-  monthlyPnl,
-  purchaseOrders as samplePurchaseOrders,
-  staffUsers,
-  weekKpis,
-} from "@/data/sample";
-import { closingCash, profitAndLoss } from "@/lib/finance";
+import { auditEvents, customers, monthlyPnl, staffUsers, weekKpis } from "@/data/sample";
+import { profitAndLoss } from "@/lib/finance";
 import { useApiQuery } from "@/lib/api";
-import type { CategoryDto, DeliveryDto, DesignDto, PurchaseOrderDto, SaleOrderSummaryDto } from "@/lib/api-types";
+import type { CashBookDto, CategoryDto, DeliveryDto, DesignDto, FactoryBalanceDto, PurchaseOrderDto, SaleOrderSummaryDto } from "@/lib/api-types";
 import { artFor } from "@/lib/catalog";
 import { useMoney, useRole, useSession } from "@/lib/session";
-import { purchaseOrderTotal } from "@/lib/purchasing";
 
 function ActionTile({ href, icon, title, hint, tone }: { href: string; icon: ReactNode; title: string; hint?: string; tone: string }) {
   return (
@@ -186,8 +177,9 @@ function AdminDashboard() {
   const pnl = profitAndLoss(monthlyPnl);
   const receivables = customers.reduce((s, c) => s + c.balance, 0);
   // Sample figure until factory payments are recorded (Phase 4).
-  const payables = samplePurchaseOrders.reduce((s, p) => s + purchaseOrderTotal(p.lines) - p.paid, 0);
-  const cash = closingCash(cashBook.opening, cashBook.lines);
+  // From the books: still owed to factories, and today's cash in hand.
+  const payables = (useApiQuery<FactoryBalanceDto[]>("/api/finance/factories").data ?? []).reduce((s, f) => s + Math.max(0, f.owed), 0);
+  const cash = useApiQuery<CashBookDto>("/api/finance/cash-book").data?.accounts.find((a) => a.key === "cash")?.closing ?? 0;
   return (
     <>
       <PageHeader title={t("admin.title")} subtitle={t("admin.subtitle")} />

@@ -329,7 +329,7 @@ test.describe("as manager", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Showroom manager" })).toBeVisible();
     await page.goto("/finance/cash-book");
-    await expect(page.getByTestId("closing-cash")).toContainText("Rs. 178,000");
+    await expect(page.getByTestId("closing-cash")).toContainText("Rs.");
     await page.goto("/reports/profit-loss");
     await expect(page.getByTestId("net-profit")).toContainText("Rs. 300,000");
   });
@@ -622,6 +622,91 @@ test.describe("as manager, receiving and delivery", () => {
   });
 });
 
+test.describe("as manager, money", () => {
+  test.use({ storageState: stateFile("manager") });
+
+  test("an expense shows in the cash book, and is reversed rather than deleted", async ({ page }) => {
+    const what = unique("Guest tea");
+    await page.goto("/expenses");
+    await page.getByRole("button", { name: "Add expense" }).click();
+    const form = page.getByRole("region", { name: "New expense" });
+    await form.getByLabel(/^Category/).selectOption({ label: "Refreshments (lunch, tea)" });
+    await form.getByLabel(/^Description/).fill(what);
+    await form.getByLabel(/^Amount/).fill("800");
+    await form.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText(what).filter({ visible: true })).toBeVisible();
+
+    await page.goto("/finance/cash-book");
+    await expect(page.getByText(new RegExp(`EX-\\d{6} ${what}`)).filter({ visible: true })).toBeVisible();
+
+    await page.goto("/expenses");
+    const number = (await page.getByRole("button", { name: /^Reverse EX-/ }).filter({ visible: true }).first().getAttribute("aria-label"))!;
+    await page.getByRole("button", { name: number }).filter({ visible: true }).first().click();
+    await page.getByRole("region", { name: /^Reverse EX-/ }).getByLabel(/^Reason/).fill("Entered twice");
+    await page.getByRole("region", { name: /^Reverse EX-/ }).getByRole("button", { name: "Reverse" }).click();
+    await expect(page.getByRole("button", { name: number })).toHaveCount(0);
+  });
+
+  test("money is moved from cash to bank, and the day-close form asks for a reason when the count is off", async ({ page }) => {
+    await page.goto("/finance/cash-book");
+    await expect(page.getByRole("heading", { name: "Cash book", level: 1 })).toBeVisible();
+    const bankBefore = await page.getByTestId("closing-bank").textContent();
+    await page.getByRole("button", { name: "Move money" }).click();
+    const move = page.getByRole("region", { name: "Move money between cash, bank and card" });
+    await move.getByLabel(/^Amount/).fill("1000");
+    await move.getByLabel(/^Note/).fill("Deposit");
+    await move.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText(/TR-\d{6} Cash to Bank: Deposit/).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByTestId("closing-bank")).not.toHaveText(bankBefore!);
+
+    // Only the form: closing the day here would stop the other tests' payments.
+    await page.getByRole("button", { name: "Close the day" }).click();
+    const close = page.getByRole("region", { name: "Count the cash and close today" });
+    const book = Number((await close.locator("dd").textContent())!.replace(/[^\d-]/g, ""));
+    await close.getByLabel(/^Cash counted/).fill(String(book - 500));
+    await expect(close.getByText("Short by Rs. 500")).toBeVisible();
+    await expect(close.getByRole("button", { name: "Close the day" })).toBeDisabled();
+    await close.getByLabel(/^Reason/).fill("Change given twice");
+    await expect(close.getByRole("button", { name: "Close the day" })).toBeEnabled();
+    await close.getByRole("button", { name: "Close", exact: true }).click();
+  });
+
+  test("a worker's salary is paid for a month, and a factory is paid against its factory order", async ({ page }) => {
+    const worker = unique("Naveed");
+    const created = await page.request.post("/api/workers", { data: { name: worker, phone: randomPhone(), role: "Driver", monthlySalary: 32000 } });
+    expect(created.ok()).toBeTruthy();
+    await page.goto("/workers");
+    await page.getByRole("button", { name: `Pay salary to ${worker}` }).filter({ visible: true }).click();
+    const pay = page.getByRole("region", { name: `Pay salary: ${worker}` });
+    await expect(pay.getByLabel(/^Amount/)).toHaveValue("32000");
+    await expect(pay.getByText("No salary paid yet.")).toBeVisible();
+    await pay.getByRole("button", { name: "Pay", exact: true }).click();
+    await expect(pay).toHaveCount(0); // saved and closed
+    await page.getByRole("button", { name: `Pay salary to ${worker}` }).filter({ visible: true }).click();
+    await expect(page.getByRole("region", { name: `Pay salary: ${worker}` }).getByText("Rs. 32,000")).toBeVisible();
+
+    // A factory order (2 × 5,000 + 5,000 cost), paid in part before the goods arrive.
+    const number = await placeSaleOrder(page.request, 0);
+    const so = await (await page.request.get(`/api/sale-orders/${number}`)).json();
+    const factories = await (await page.request.get("/api/factories")).json();
+    const placed = await page.request.post("/api/purchase-orders", {
+      data: { saleOrderNumber: number, factoryId: factories[0].id, expectedDate: inDays(10), lines: so.lines.map((l: { id: string }) => ({ saleOrderLineId: l.id, unitCost: 5000 })) },
+    });
+    const po = (await placed.json()).number as string;
+    await page.goto(`/factory-orders/view?number=${po}`);
+    const section = page.getByRole("region", { name: "Payments to the factory" });
+    await expect(section.getByText("Nothing paid yet.")).toBeVisible();
+    await section.getByRole("button", { name: "Pay factory" }).click();
+    const form = page.getByRole("region", { name: new RegExp(`^Pay .* for ${po}$`) });
+    await form.getByLabel(/^Amount/).fill("15001");
+    await expect(form.getByRole("button", { name: "Pay" })).toBeDisabled();
+    await form.getByLabel(/^Amount/).fill("6000");
+    await form.getByRole("button", { name: "Pay" }).click();
+    await expect(section.getByText(/^FP-\d{6}/)).toBeVisible();
+    await expect(section.getByText("Rs. 6,000").first()).toBeVisible();
+  });
+});
+
 test.describe("as admin", () => {
   test.use({ storageState: stateFile("admin") });
 
@@ -669,7 +754,7 @@ test.describe("as admin", () => {
     const userName = `staff${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
     const password = `pw-${Date.now().toString(36)}`;
     await page.goto("/admin/users");
-    await expect(page.getByText(staff.admin.fullName).filter({ visible: true })).toBeVisible();
+    await expect(page.getByText(staff.admin.fullName).filter({ visible: true }).first()).toBeVisible();
     await page.getByRole("button", { name: "Add staff member" }).click();
     await page.getByLabel(/^Full name/).fill(fullName);
     await page.getByLabel(/^Username or phone number/).fill(userName);
@@ -695,6 +780,7 @@ const listPages = [
   ["/deliveries", "Deliveries"],
   ["/workers", "Workers"],
   ["/expenses", "Expenses"],
+  ["/finance/cash-book", "Cash book"],
   ["/admin/users", "Users & roles"],
   ["/admin/settings", "Settings"],
   ["/admin/audit", "Audit log"],

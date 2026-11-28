@@ -28,6 +28,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<GoodsReceipt> GoodsReceipts => Set<GoodsReceipt>();
     public DbSet<GoodsReceiptLine> GoodsReceiptLines => Set<GoodsReceiptLine>();
     public DbSet<Delivery> Deliveries => Set<Delivery>();
+    public DbSet<Account> Accounts => Set<Account>();
+    public DbSet<JournalEntry> JournalEntries => Set<JournalEntry>();
+    public DbSet<JournalLine> JournalLines => Set<JournalLine>();
+    public DbSet<Expense> Expenses => Set<Expense>();
+    public DbSet<FactoryPayment> FactoryPayments => Set<FactoryPayment>();
+    public DbSet<MoneyTransfer> MoneyTransfers => Set<MoneyTransfer>();
+    public DbSet<DayClosing> DayClosings => Set<DayClosing>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configuration)
     {
@@ -275,6 +282,80 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.ToTable("DeliveryWorkers");
             e.HasOne<Worker>().WithMany().HasForeignKey(x => x.WorkerId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.DeliveryId, x.WorkerId }).IsUnique();
+        });
+
+        b.Entity<Account>(e =>
+        {
+            e.Property(x => x.Code).HasMaxLength(10);
+            e.Property(x => x.Name).HasMaxLength(100);
+            e.Property(x => x.SystemKey).HasMaxLength(30);
+            e.Property(x => x.Type).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(x => x.Code).IsUnique();
+            e.HasIndex(x => x.Name).IsUnique();
+            e.HasIndex(x => x.SystemKey).IsUnique().HasFilter("\"SystemKey\" IS NOT NULL");
+        });
+
+        b.Entity<JournalEntry>(e =>
+        {
+            e.Property(x => x.Number).HasMaxLength(20);
+            e.Property(x => x.Description).HasMaxLength(300);
+            e.Property(x => x.SourceType).HasMaxLength(40);
+            e.HasIndex(x => x.Number).IsUnique();
+            e.HasIndex(x => x.Date);
+            // One entry per source record, so nothing is ever posted twice.
+            e.HasIndex(x => new { x.SourceType, x.SourceId }).IsUnique();
+            e.HasMany(x => x.Lines).WithOne().HasForeignKey(x => x.JournalEntryId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<JournalLine>(e =>
+        {
+            e.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Factory>().WithMany().HasForeignKey(x => x.FactoryId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<SaleOrder>().WithMany().HasForeignKey(x => x.SaleOrderId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.AccountId, x.JournalEntryId });
+            e.ToTable(t => t.HasCheckConstraint("CK_JournalLines_OneSide", "(\"Debit\" >= 0 AND \"Credit\" >= 0) AND (\"Debit\" = 0 OR \"Credit\" = 0)"));
+        });
+
+        b.Entity<Expense>(e =>
+        {
+            e.Property(x => x.Number).HasMaxLength(20);
+            e.Property(x => x.Description).HasMaxLength(300);
+            e.Property(x => x.ReversedReason).HasMaxLength(500);
+            e.Property(x => x.Method).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(x => x.Number).IsUnique();
+            e.HasIndex(x => x.Date);
+            e.HasIndex(x => x.WorkerId);
+            e.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Worker>().WithMany().HasForeignKey(x => x.WorkerId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<FactoryPayment>(e =>
+        {
+            e.Property(x => x.Number).HasMaxLength(20);
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.Property(x => x.ReversedReason).HasMaxLength(500);
+            e.Property(x => x.Method).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(x => x.Number).IsUnique();
+            e.HasOne<Factory>().WithMany().HasForeignKey(x => x.FactoryId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<PurchaseOrder>().WithMany().HasForeignKey(x => x.PurchaseOrderId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<MoneyTransfer>(e =>
+        {
+            e.Property(x => x.Number).HasMaxLength(20);
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.Property(x => x.From).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.To).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(x => x.Number).IsUnique();
+        });
+
+        b.Entity<DayClosing>(e =>
+        {
+            e.Ignore(x => x.Difference);
+            e.Property(x => x.Reason).HasMaxLength(500);
+            e.Property(x => x.ReopenReason).HasMaxLength(500);
+            // One closing in force per day; an Admin can reopen it, then it can be closed again.
+            e.HasIndex(x => x.Date).IsUnique().HasFilter("\"ReopenedAt\" IS NULL");
         });
 
         b.Entity<AuditEntry>(e =>

@@ -46,6 +46,7 @@ public static partial class AdminEndpoints
                 nameof(PurchaseOrder) => [nameof(PurchaseOrder), nameof(PurchaseOrderLine)],
                 nameof(GoodsReceipt) => [nameof(GoodsReceipt), nameof(GoodsReceiptLine)],
                 nameof(Delivery) => [nameof(Delivery), nameof(DeliveryWorker)],
+                nameof(JournalEntry) => [nameof(JournalEntry), nameof(JournalLine)],
                 _ => [entityType],
             };
             query = query.Where(a => types.Contains(a.EntityType));
@@ -130,6 +131,26 @@ public static partial class AdminEndpoints
         var dlNumbers = await db.Deliveries.Where(d => dlIds.Contains(d.Id)).ToDictionaryAsync(d => d.Id, d => d.Number);
         foreach (var (id, n) in dlNumbers) Add(nameof(Delivery), id, n);
         foreach (var t in team) Add(nameof(DeliveryWorker), t.Id, $"{dlNumbers.GetValueOrDefault(t.DeliveryId, "?")} · {t.Name}");
+
+        // Money records by their numbers.
+        ids = IdsOf(nameof(Expense));
+        foreach (var x in await db.Expenses.Where(e => ids.Contains(e.Id)).Select(e => new { e.Id, e.Number, e.Description }).ToListAsync())
+            Add(nameof(Expense), x.Id, $"{x.Number} {x.Description}");
+        ids = IdsOf(nameof(FactoryPayment));
+        foreach (var x in await db.FactoryPayments.Where(e => ids.Contains(e.Id)).Select(e => new { e.Id, e.Number }).ToListAsync())
+            Add(nameof(FactoryPayment), x.Id, x.Number);
+        ids = IdsOf(nameof(MoneyTransfer));
+        foreach (var x in await db.MoneyTransfers.Where(e => ids.Contains(e.Id)).Select(e => new { e.Id, e.Number }).ToListAsync())
+            Add(nameof(MoneyTransfer), x.Id, x.Number);
+        ids = IdsOf(nameof(DayClosing));
+        foreach (var x in await db.DayClosings.Where(e => ids.Contains(e.Id)).Select(e => new { e.Id, e.Date }).ToListAsync())
+            Add(nameof(DayClosing), x.Id, $"Cash count {x.Date:yyyy-MM-dd}");
+        ids = IdsOf(nameof(JournalLine));
+        var jLines = await db.JournalLines.Where(l => ids.Contains(l.Id)).Select(l => new { l.Id, l.JournalEntryId }).ToListAsync();
+        var jeIds = IdsOf(nameof(JournalEntry)).Concat(jLines.Select(l => l.JournalEntryId)).Distinct().ToArray();
+        var jeNumbers = await db.JournalEntries.Where(e => jeIds.Contains(e.Id)).ToDictionaryAsync(e => e.Id, e => $"{e.Number} {e.Description}");
+        foreach (var (id, n) in jeNumbers) Add(nameof(JournalEntry), id, n);
+        foreach (var l in jLines) Add(nameof(JournalLine), l.Id, jeNumbers.GetValueOrDefault(l.JournalEntryId, "?"));
 
         ids = IdsOf(nameof(AppUser));
         foreach (var u in await db.Users.Where(u => ids.Contains(u.Id)).Select(u => new { u.Id, u.FullName, u.UserName }).ToListAsync())

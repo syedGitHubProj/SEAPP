@@ -111,7 +111,7 @@ Each new client later means a new `.env`, a new database, one Caddy entry and, f
 | Approve or reject factory orders, entering the factory cost | | ✓ | ✓ |
 | Add / edit factories | | ✓ | ✓ |
 | Receiving, deliveries, workers, expense approval, cash book, reports | | ✓ | ✓ |
-| Users, roles, settings, audit log, financial corrections | | | ✓ |
+| Users, roles, settings, audit log, financial corrections (reopen a closed day) | | | ✓ |
 
 Customers are created only on a Sale Order; no screen has an "Add customer" button.
 Admin has full access to everything. Workers and skilled workers only see the receiving and delivery tasks assigned to them (Phase 3).
@@ -265,6 +265,19 @@ Work is committed directly to `main` for now, with no pull requests (owner's dec
 - PDF customer invoices; PDF and Excel exports.
 
 *Tests:* the ledger always balances (debits = credits), and the brief's worked examples are reproduced exactly: order profit 48,000; closing cash 178,000; net operating profit 300,000.
+
+*Built in steps*, each committed to `main` with its tests:
+- **4a. Ledger, expenses, factory payments and the cash book (done, 2026-11-28, owner's choices):**
+  - A chart of accounts (Cash, Bank, Card payments not yet in bank, Customers owe us, Stock, Customer advances, Owed to factories, Owner's capital, Sales, Cost of goods sold, expense categories, Cash over/short).
+  - Every action posts a balanced journal entry automatically, in the same save: customer payments (an advance before delivery, settling what is owed after), refunds and reversals; goods received (stock at factory cost, owed to the factory); delivery (sale made, cost of goods sold); factory payments; expenses; salaries; money moved; cash count differences. Entries are never changed; mistakes are reversed. The database refuses an entry posted twice.
+  - Phase 3 records already on a server get their entries when the database is migrated (a one-time catch-up; safe to run again).
+  - **Expenses:** entered by Manager/Admin only and counted straight away (cash or bank), with a category; reversed with a reason, never deleted. Factory purchases are never expenses.
+  - **Salaries:** "Pay salary" on each worker (month, amount filled with their salary, cash or bank); each worker shows what was paid.
+  - **Factory payments:** against a factory order, any time (advance before goods allowed), never more than its cost; reversed with a reason. The Factories page shows paid and still owed (below zero means paid in advance).
+  - **Cash book** (Manager/Admin): for any day, opening, in, out and closing for cash, bank and card, and every movement. "Move money" between cash, bank and card.
+  - **Close the day:** the Manager counts the cash; any difference from the book needs a reason and goes to "Cash over / short". After closing, no money can be recorded that day; an Admin can reopen the day (the difference entry is undone).
+  - Admin dashboard: still owed to factories and cash today come from the books.
+- **4b. Reports and exports (next):** sales, purchases, receivables and payables, profit per order, profit and loss, balance sheet for any week, month, year or dates; PDF invoices; PDF and Excel exports; dashboards' remaining figures from the books.
 
 *Checkpoint:* the owner or accountant checks the reports against hand calculations.
 

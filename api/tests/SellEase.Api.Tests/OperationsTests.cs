@@ -23,13 +23,13 @@ public class OperationsTests(ApiFixture api)
 
     private SaleOrderTests Sales => new(api);
 
-    private static async Task<T> ReadAsync<T>(HttpResponseMessage response, HttpStatusCode expected = HttpStatusCode.OK)
+    public static async Task<T> ReadAsync<T>(HttpResponseMessage response, HttpStatusCode expected = HttpStatusCode.OK)
     {
         Assert.True(response.StatusCode == expected, $"{response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
         return (await response.Content.ReadFromJsonAsync<T>())!;
     }
 
-    private static async Task<Guid> UploadPhotoAsync(HttpClient client)
+    public static async Task<Guid> UploadPhotoAsync(HttpClient client)
     {
         var file = new ByteArrayContent(Png);
         file.Headers.ContentType = new("image/png");
@@ -40,7 +40,7 @@ public class OperationsTests(ApiFixture api)
     }
 
     /// <summary>A Sale Order (110,000; 50,000 paid) with both its lines on one approved factory order.</summary>
-    private async Task<(SaleOrderDto so, PurchaseOrderDto po)> OrderedAsync(HttpClient manager)
+    public async Task<(SaleOrderDto so, PurchaseOrderDto po)> OrderedAsync(HttpClient manager)
     {
         var so = await Sales.PlacedSofaOrderAsync(manager);
         var factory = await PurchaseOrderTests.NewFactoryAsync(manager);
@@ -52,7 +52,7 @@ public class OperationsTests(ApiFixture api)
         return (so, po);
     }
 
-    private static Task<HttpResponseMessage> ReceiveAsync(HttpClient manager, PurchaseOrderDto po, object lines, Guid? photoId = null) =>
+    public static Task<HttpResponseMessage> ReceiveAsync(HttpClient manager, PurchaseOrderDto po, object lines, Guid? photoId = null) =>
         manager.PostAsJsonAsync("/api/goods-receipts", new { purchaseOrderNumber = po.Number, factoryInvoiceNo = "CRW-0457", invoicePhotoId = photoId, lines });
 
     private async Task<(SaleOrderDto so, PurchaseOrderDto po)> ReceivedAsync(HttpClient manager)
@@ -62,7 +62,7 @@ public class OperationsTests(ApiFixture api)
         return (so, po);
     }
 
-    private static async Task<WorkerDto> NewWorkerAsync(HttpClient manager, string role = "Loader") =>
+    public static async Task<WorkerDto> NewWorkerAsync(HttpClient manager, string role = "Loader") =>
         await ReadAsync<WorkerDto>(await manager.PostAsJsonAsync("/api/workers", new
         {
             name = ApiFixture.UniqueName("Rashid"), phone = "0300-1112223", address = "Model Town", role, monthlySalary = 35_000m, joinedOn = "2025-03-01",

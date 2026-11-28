@@ -30,11 +30,13 @@ public static class Permissions
     public const string UsersManage = "users.manage";
     public const string SettingsManage = "settings.manage";
     public const string AuditView = "audit.view";
+    /// <summary>Financial corrections such as reopening a closed day.</summary>
+    public const string FinanceCorrections = "finance.corrections";
 
     public static readonly string[] All =
     [
         CatalogView, CatalogEdit, CatalogPrices, CustomersEdit, CustomersManage, SaleOrdersEdit, PurchaseOrdersCreate,
-        FactoriesEdit, OperationsManage, UsersManage, SettingsManage, AuditView,
+        FactoriesEdit, OperationsManage, UsersManage, SettingsManage, AuditView, FinanceCorrections,
     ];
 
     private static readonly string[] SalesmanPermissions =

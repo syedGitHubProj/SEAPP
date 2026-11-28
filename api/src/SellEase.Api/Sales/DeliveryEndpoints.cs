@@ -3,6 +3,7 @@ using SellEase.Api.Auth;
 using SellEase.Api.Common;
 using SellEase.Api.Data;
 using SellEase.Api.Domain;
+using SellEase.Api.Finance;
 using SellEase.Api.Photos;
 
 namespace SellEase.Api.Sales;
@@ -170,7 +171,7 @@ public static class DeliveryEndpoints
     /// recorded as a payment; if the customer still owes after that, a reason is required.
     /// </summary>
     private static async Task<IResult> DeliveredAsync(
-        string number, DeliveredInput input, AppDbContext db, NumberSequences numbers, ICurrentUser me)
+        string number, DeliveredInput input, AppDbContext db, NumberSequences numbers, ICurrentUser me, Ledger ledger)
     {
         var delivery = await db.Deliveries.Include(d => d.Team).FirstOrDefaultAsync(d => d.Number == number.Trim().ToUpper());
         if (delivery is null) return Results.NotFound();
@@ -200,9 +201,16 @@ public static class DeliveryEndpoints
         delivery.UpdatedAt = DateTimeOffset.UtcNow;
         if (payment is not null)
         {
-            order.Payments.Add(SaleOrderEndpoints.NewEntry(await numbers.NextAsync(NumberSequences.Receipt), order, PaymentKind.Payment, payment, me.Id!.Value));
+            // Collected on the doorstep: still counted as paid before delivery.
+            var collected = SaleOrderEndpoints.NewEntry(await numbers.NextAsync(NumberSequences.Receipt), order, PaymentKind.Payment, payment, me.Id!.Value);
+            collected.At = delivery.DeliveredAt!.Value; // taken as the furniture was handed over
+            order.Payments.Add(collected);
+            db.SalePayments.Add(collected);
+            await ledger.PostCustomerMoneyAsync(collected, order, delivered: false);
             order.UpdatedAt = DateTimeOffset.UtcNow;
         }
+        await ledger.PostDeliveredAsync(delivery, order, SaleOrderEndpoints.PaidOf(order.Payments), await ledger.CostOfOrderAsync(order.Id),
+            BusinessTime.Today, delivery.DeliveredAt!.Value);
         return await SaveAndSyncAsync(db, delivery);
     }
 }
