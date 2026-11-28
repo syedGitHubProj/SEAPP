@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { devPassword, inDays, randomPhone, signInByForm, staff, stateFile, tinyPng, unique } from "./helpers";
+import { devPassword, inDays, placeSaleOrder, randomPhone, signInByForm, staff, stateFile, tinyPng, unique } from "./helpers";
 
 // Most tests run signed in as the salesman (see playwright.config.ts); others switch role below.
 
@@ -86,7 +86,7 @@ test("salesman takes a Sale Order with an agreed price per item and an advance, 
 
   await expect(page.getByRole("heading", { name: "Sale Order created successfully!" })).toBeVisible();
   const number = (await page.getByText(/^SO-\d{6}$/).textContent())!;
-  await expect(page.getByRole("link", { name: "Create factory order" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Create factory order" })).toBeVisible();
 
   // The Sale Order is saved: items grouped under the design, the advance listed, no catalogue prices.
   await page.getByRole("link", { name: "View Sale Order" }).click();
@@ -121,19 +121,7 @@ test.describe("as manager, a Sale Order", () => {
   test.use({ storageState: stateFile("manager") });
 
   test("is cancelled with a reason, its advance refunded, and a mistaken payment reversed", async ({ page }) => {
-    // A salesman's order, placed through the API.
-    const design = await (await page.request.get("/api/catalog/designs/LV-402")).json();
-    const customer = await (await page.request.post("/api/customers", { data: { name: unique("Cancel test"), phone: randomPhone() } })).json();
-    const created = await page.request.post("/api/sale-orders", {
-      data: {
-        customerId: customer.id,
-        deliveryDate: inDays(30),
-        lines: [{ group: 1, designId: design.id, designItemId: design.items[0].id, quantity: 1, agreedUnitPrice: 40000 }],
-        advance: { method: "cash", amount: 15000 },
-      },
-    });
-    expect(created.ok()).toBeTruthy();
-    const { number } = await created.json();
+    const number = await placeSaleOrder(page.request);
 
     await page.goto(`/orders/view?number=${number}`);
     await expect(page.getByRole("heading", { name: `Sale Order ${number}` })).toBeVisible();
@@ -169,15 +157,94 @@ test.describe("as manager, a Sale Order", () => {
     await expect(payments.getByText(/· Refund/)).toBeVisible();
   });
 
-  test("can be split across factories (sample factory orders until Phase 3b)", async ({ page }) => {
-    await page.goto("/factory-orders/new?so=SO-000144");
-    await expect(page.getByRole("combobox", { name: /For Sale Order/ })).toHaveValue("SO-000144");
-    await page.getByLabel(/Factory cost per piece for Luxury Bedroom Set/).fill("150000");
-    await page.getByRole("combobox", { name: /^Factory/ }).selectOption("Gujrat Furniture House");
-    await page.getByLabel(/Expected completion/).fill("2026-12-15");
+  test("is split across two factories with costs, and shows its margin", async ({ page }) => {
+    const number = await placeSaleOrder(page.request, 10_000); // sold for 40,000 + 2 × 7,000 = 54,000
+    await page.goto(`/orders/view?number=${number}`);
+    await expect(page.getByText("Not ordered yet")).toHaveCount(2);
+    await page.getByRole("link", { name: "Create factory order" }).click();
+
+    await expect(page.getByRole("heading", { name: "New factory order" })).toBeVisible();
+    await expect(page.getByRole("combobox", { name: /For Sale Order/ })).toHaveValue(number);
+    await page.getByRole("checkbox", { name: /Side table/ }).uncheck(); // the side tables go to another factory
+    await page.getByLabel("Factory cost per piece for Coffee table").fill("25000");
+    await page.getByRole("combobox", { name: /^Factory/ }).selectOption({ label: "Chiniot Royal Works — Chiniot" });
+    await page.getByLabel(/Expected completion/).fill(inDays(20));
+    await expect(page.locator("dl").getByText("Rs. 15,000")).toBeVisible(); // margin on the coffee table
     await page.getByRole("button", { name: "Create factory order" }).click();
-    await expect(page.getByRole("heading", { name: "Factory orders", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^Factory order PO-\d{6}$/ })).toBeVisible();
+    await expect(page.getByText("Ordered", { exact: true }).first()).toBeVisible();
+
+    await page.goto(`/factory-orders/new?so=${number}`);
+    await expect(page.getByRole("checkbox", { name: /Coffee table/ })).toHaveCount(0); // already ordered
+    await page.getByLabel("Factory cost per piece for Side table").fill("4000");
+    await page.getByRole("combobox", { name: /^Factory/ }).selectOption({ label: "Lahore Woodcraft — Lahore" });
+    await page.getByLabel(/Expected completion/).fill(inDays(25));
+    await page.getByRole("button", { name: "Create factory order" }).click();
+    await expect(page.getByRole("heading", { name: /^Factory order PO-\d{6}$/ })).toBeVisible();
+
+    await page.goto(`/orders/view?number=${number}`);
+    await expect(page.getByText("Not ordered yet")).toHaveCount(0);
+    await expect(page.getByText("Factory ordered").first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "Create factory order" })).toHaveCount(0);
+    await expect(page.getByText("Rs. 21,000")).toBeVisible(); // 54,000 - 25,000 - 2 × 4,000
   });
+
+});
+
+test("a salesman's factory order has no cost, is rejected with a reason, resent, and approved by a manager", async ({ page, browser }) => {
+  const number = await placeSaleOrder(page.request);
+  await page.goto(`/factory-orders/new?so=${number}`);
+  await expect(page.getByLabel(/Factory cost per piece/)).toHaveCount(0);
+  await expect(page.getByText("A Manager will check this factory order")).toBeVisible();
+  await page.getByRole("combobox", { name: /^Factory/ }).selectOption({ label: "Lahore Woodcraft — Lahore" });
+  await page.getByLabel(/Expected completion/).fill(inDays(20));
+  await page.getByRole("button", { name: "Send for approval" }).click();
+  await expect(page.getByRole("heading", { name: /^Factory order PO-\d{6}$/ })).toBeVisible();
+  const po = (await page.getByRole("heading", { name: /^Factory order / }).textContent())!.replace("Factory order ", "");
+  await expect(page.getByText("Waiting for a Manager to approve it")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Approve" })).toHaveCount(0);
+
+  // The manager sends it back with a reason.
+  const manager = await browser.newContext({ storageState: stateFile("manager") });
+  const mp = await manager.newPage();
+  await mp.goto(`/factory-orders/view?number=${po}`);
+  await mp.getByRole("button", { name: "Reject" }).click();
+  await mp.getByRole("region", { name: "Send back to the Salesman" }).getByLabel(/^Reason/).fill("Chiniot makes these tables");
+  await mp.getByRole("region", { name: "Send back to the Salesman" }).getByRole("button", { name: "Reject" }).click();
+  await expect(mp.getByText("Rejected: Chiniot makes these tables")).toBeVisible();
+
+  // The salesman sees the reason, changes the factory and sends it again.
+  await page.reload();
+  await expect(page.getByText("Rejected: Chiniot makes these tables")).toBeVisible();
+  await page.getByRole("button", { name: "Change" }).click();
+  const edit = page.getByRole("region", { name: "Change factory order" });
+  await edit.getByRole("combobox", { name: /^Factory/ }).selectOption({ label: "Chiniot Royal Works — Chiniot" });
+  await edit.getByRole("button", { name: "Send again" }).click();
+  await expect(page.getByText("Waiting for a Manager to approve it")).toBeVisible();
+
+  // The manager finds it waiting, enters the costs and approves.
+  await mp.goto("/factory-orders");
+  await mp.getByRole("button", { name: "Waiting for approval" }).first().click();
+  await mp.getByRole("link", { name: po }).filter({ visible: true }).click();
+  await mp.getByRole("button", { name: "Approve" }).click();
+  const approve = mp.getByRole("region", { name: "Approve and enter the factory cost" });
+  await approve.getByLabel("Factory cost per piece for Coffee table").fill("25000");
+  await expect(approve.getByRole("button", { name: "Approve" })).toBeDisabled(); // every item needs a cost
+  await approve.getByLabel("Factory cost per piece for Side table").fill("4000");
+  await expect(approve.getByText("Rs. 33,000")).toBeVisible();
+  await approve.getByRole("button", { name: "Approve" }).click();
+  await expect(mp.getByText("Approved by Imran (Manager)")).toBeVisible();
+  await mp.getByRole("button", { name: "Mark in production" }).click();
+  await expect(mp.getByText("In production").first()).toBeVisible();
+  await manager.close();
+
+  // The salesman sees it approved, with no costs.
+  await page.reload();
+  await expect(page.getByText("In production").first()).toBeVisible();
+  await expect(page.getByText("Factory cost")).toHaveCount(0);
+  await page.goto(`/orders/view?number=${number}`);
+  await expect(page.getByText("In production").first()).toBeVisible();
+  await expect(page.getByText(/^cost /)).toHaveCount(0);
 });
 
 test("a customer not found by phone is added during the Sale Order, and found next time", async ({ page }) => {
@@ -325,16 +392,17 @@ test.describe("as manager", () => {
     await page.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText(name).filter({ visible: true })).toBeVisible();
 
-    await page.goto("/factory-orders/new?so=SO-000144");
-    await page.getByRole("combobox", { name: /^Factory/ }).selectOption(name);
+    const number = await placeSaleOrder(page.request, 0);
+    await page.goto(`/factory-orders/new?so=${number}`);
+    await page.getByRole("combobox", { name: /^Factory/ }).selectOption({ label: `${name} — Sialkot` });
 
     // Switched off, it is no longer offered for new factory orders.
     await page.goto("/factories");
     page.once("dialog", (d) => void d.accept());
     await page.getByRole("button", { name: `Switch off: ${name}` }).filter({ visible: true }).click();
     await expect(page.getByText(name).filter({ visible: true })).toHaveCount(0);
-    await page.goto("/factory-orders/new?so=SO-000144");
-    await expect(page.getByRole("combobox", { name: /^Factory/ }).getByRole("option", { name })).toHaveCount(0);
+    await page.goto(`/factory-orders/new?so=${number}`);
+    await expect(page.getByRole("combobox", { name: /^Factory/ }).getByRole("option", { name: new RegExp(name) })).toHaveCount(0);
   });
 
   test("adds, renames and switches off a catalogue category", async ({ page }) => {

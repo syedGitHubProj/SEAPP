@@ -44,3 +44,26 @@ export const tinyPng = Buffer.from(
 
 /** A date some days from today, as the date box wants it (yyyy-mm-dd). */
 export const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * Places a Sale Order through the API as whoever `request` is signed in as: the Coffee Table Set
+ * (LV-402) with its coffee table (×1, 40,000) and side table (×2, 7,000 each). Returns its number.
+ */
+export async function placeSaleOrder(request: APIRequestContext, advance = 15_000): Promise<string> {
+  const design = await (await request.get("/api/catalog/designs/LV-402")).json();
+  const customer = await (await request.post("/api/customers", { data: { name: unique("Test buyer"), phone: randomPhone() } })).json();
+  const item = (name: string) => design.items.find((i: { name: string }) => i.name === name).id;
+  const created = await request.post("/api/sale-orders", {
+    data: {
+      customerId: customer.id,
+      deliveryDate: inDays(30),
+      lines: [
+        { group: 1, designId: design.id, designItemId: item("Coffee table"), quantity: 1, agreedUnitPrice: 40000 },
+        { group: 1, designId: design.id, designItemId: item("Side table"), quantity: 2, agreedUnitPrice: 7000 },
+      ],
+      advance: advance ? { method: "cash", amount: advance } : null,
+    },
+  });
+  expect(created.ok()).toBeTruthy();
+  return (await created.json()).number as string;
+}

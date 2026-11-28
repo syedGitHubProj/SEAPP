@@ -19,7 +19,8 @@ public static class SaleOrderEndpoints
 {
     public sealed record SaleLineDto(
         Guid Id, int LineNo, int Group, Guid? DesignId, string? DesignCode, string? DesignName, string ItemName,
-        string? MaterialName, string? ColorName, string? ColorHex, int Quantity, decimal? ListUnitPrice, decimal AgreedUnitPrice, decimal Total);
+        string? MaterialName, string? ColorName, string? ColorHex, int Quantity, decimal? ListUnitPrice, decimal AgreedUnitPrice, decimal Total,
+        string? PurchaseOrderNumber, string? PurchaseOrderStatus, decimal? UnitCost);
 
     public sealed record PaymentDto(
         Guid Id, string Number, string Kind, string Method, decimal Amount, int Direction, DateTimeOffset At,
@@ -33,7 +34,8 @@ public static class SaleOrderEndpoints
         Guid Id, string Number, Guid CustomerId, string CustomerNumber, string CustomerName, string CustomerPhone, string? CustomerAddress,
         DateOnly OrderDate, DateOnly DeliveryDate, Guid SalesmanId, string SalesmanName, string? Note,
         string Status, string PaymentStatus, decimal Total, decimal? ListTotal, decimal Paid, decimal Balance,
-        string? CancelReason, DateTimeOffset? CancelledAt, uint Version, SaleLineDto[] Lines, PaymentDto[] Payments);
+        string? CancelReason, DateTimeOffset? CancelledAt, uint Version, SaleLineDto[] Lines, PaymentDto[] Payments,
+        decimal? FactoryCost, decimal? Margin);
 
     /// <summary>
     /// One chosen item. Either a design's item (<c>DesignId</c> + <c>DesignItemId</c>, with the design's
@@ -147,6 +149,13 @@ public static class SaleOrderEndpoints
         var reversed = o.Payments.Where(p => p.ReversesPaymentId is not null).Select(p => p.ReversesPaymentId!.Value).ToHashSet();
         var paid = PaidOf(o.Payments);
         var lines = o.Lines.OrderBy(l => l.LineNo).ToList();
+        // Each line's active factory order (cancelled ones free the line).
+        var lineIds = lines.Select(l => l.Id).ToArray();
+        var placed = await db.PurchaseOrderLines.AsNoTracking().Where(l => l.IsActive && lineIds.Contains(l.SaleOrderLineId))
+            .Join(db.PurchaseOrders, l => l.PurchaseOrderId, p => p.Id, (l, p) => new { l.SaleOrderLineId, l.UnitCost, l.Quantity, p.Number, p.Status })
+            .ToDictionaryAsync(x => x.SaleOrderLineId);
+        var allCosted = lines.Count > 0 && lines.All(l => placed.TryGetValue(l.Id, out var x) && x.UnitCost is not null);
+        var factoryCost = placed.Values.Sum(x => (x.UnitCost ?? 0) * x.Quantity);
         return new SaleOrderDto(
             o.Id, o.Number, customer.Id, customer.Number, customer.Name, customer.Phone, customer.Address,
             o.OrderDate, o.DeliveryDate, o.SalesmanId, names.GetValueOrDefault(o.SalesmanId, "?"), o.Note,
@@ -154,9 +163,14 @@ public static class SaleOrderEndpoints
             paid, Math.Max(0, o.Total - paid), o.CancelReason, o.CancelledAt, o.Version,
             lines.Select(l => new SaleLineDto(l.Id, l.LineNo, l.Group, l.DesignId, l.DesignCode, l.DesignName, l.ItemName,
                 l.MaterialName, l.ColorName, l.ColorHex, l.Quantity, prices ? l.ListUnitPrice : null, l.AgreedUnitPrice,
-                l.AgreedUnitPrice * l.Quantity)).ToArray(),
+                l.AgreedUnitPrice * l.Quantity,
+                placed.GetValueOrDefault(l.Id)?.Number, placed.TryGetValue(l.Id, out var po) ? Camel(po.Status) : null,
+                prices ? placed.GetValueOrDefault(l.Id)?.UnitCost : null)).ToArray(),
             o.Payments.OrderBy(p => p.At).ThenBy(p => p.Number).Select(p => new PaymentDto(p.Id, p.Number, Camel(p.Kind), Camel(p.Method),
-                p.Amount, p.Direction, p.At, names.GetValueOrDefault(p.TakenById, "?"), p.Note, p.ReversesPaymentId, reversed.Contains(p.Id))).ToArray());
+                p.Amount, p.Direction, p.At, names.GetValueOrDefault(p.TakenById, "?"), p.Note, p.ReversesPaymentId, reversed.Contains(p.Id))).ToArray(),
+            prices ? factoryCost : null,
+            // The margin is known once every line has a factory cost.
+            prices && allCosted ? o.Total - factoryCost : null);
     }
 
     private static Validator CheckMoney(Validator v, MoneyInput input, bool noteRequired)
@@ -354,6 +368,10 @@ public static class SaleOrderEndpoints
         if (!v.IsValid) return v.Problem();
         if (order.Status is SaleOrderStatus.Delivered or SaleOrderStatus.Closed or SaleOrderStatus.Cancelled)
             return Results.Conflict(new { error = "cannotCancel" });
+        // Factory orders are cancelled first, so nothing is left ordered for a cancelled sale.
+        var lineIds = order.Lines.Select(l => l.Id).ToArray();
+        if (await db.PurchaseOrderLines.AnyAsync(l => l.IsActive && lineIds.Contains(l.SaleOrderLineId)))
+            return Results.Conflict(new { error = "cancelFactoryOrdersFirst" });
 
         db.Entry(order).Property(o => o.Version).OriginalValue = input.Version;
         order.Status = SaleOrderStatus.Cancelled;

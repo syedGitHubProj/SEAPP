@@ -1,14 +1,15 @@
 "use client";
 
-import { ArrowLeft, Ban, HandCoins, RotateCcw, Undo2 } from "lucide-react";
+import { ArrowLeft, Ban, Factory, HandCoins, RotateCcw, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
+import { ReasonForm, SaveForm } from "@/components/InlineForm";
 import { PaymentMethodPicker } from "@/components/PaymentMethodPicker";
-import { OrderStatusBadge, PaymentStatusBadge } from "@/components/StatusBadge";
+import { OrderStatusBadge, PaymentStatusBadge, PoStatusBadge } from "@/components/StatusBadge";
 import { Badge, Button, Card, LinkButton, LoadState, Money, PageHeader } from "@/components/ui";
-import { api, ApiError, errorKey, useApiQuery } from "@/lib/api";
+import { api, errorKey, useApiQuery } from "@/lib/api";
 import type { PaymentMethod, SaleOrderDto, SalePaymentDto } from "@/lib/api-types";
 import { parseAmount } from "@/lib/catalog";
 import { discountOf, groupLines } from "@/lib/sale-orders";
@@ -51,7 +52,10 @@ function Detail({ so, reload }: { so: SaleOrderDto; reload: () => void }) {
   const when = (d: string) => format.dateTime(new Date(d), { dateStyle: "medium", timeStyle: "short" });
   const discount = discountOf(so.lines);
   const cancelled = so.status === "cancelled";
-  const canCancel = manages && !["delivered", "closed", "cancelled"].includes(so.status);
+  const isOpen = !["delivered", "closed", "cancelled"].includes(so.status);
+  const canCancel = manages && isOpen;
+  // Items not yet on a factory order can be ordered (one Sale Order can go to several factories).
+  const canOrder = isOpen && so.lines.some((l) => l.purchaseOrderNumber === null);
   const done = () => {
     setPanel(null);
     reload();
@@ -67,6 +71,11 @@ function Detail({ so, reload }: { so: SaleOrderDto; reload: () => void }) {
         subtitle={t("subtitle", { customer: so.customerName, date: date(so.orderDate), salesman: so.salesmanName })}
         actions={
           <span className="flex flex-wrap gap-2">
+            {canOrder && (
+              <LinkButton href={`/factory-orders/new?so=${so.number}`} variant="secondary">
+                <Factory className="size-4" /> {t("createPo")}
+              </LinkButton>
+            )}
             {!cancelled && so.balance > 0 && (
               <Button onClick={() => setPanel({ kind: "payment" })}>
                 <HandCoins className="size-4" /> {t("takePayment")}
@@ -172,6 +181,19 @@ function Detail({ so, reload }: { so: SaleOrderDto; reload: () => void }) {
                     <li key={l.id} className="flex items-baseline justify-between gap-3 py-1.5">
                       <span className="min-w-0">
                         {l.itemName} <span className="text-zinc-500">× {l.quantity}</span>
+                        <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs">
+                          {l.purchaseOrderNumber === null ? (
+                            <Badge tone="amber">{t("notOrdered")}</Badge>
+                          ) : (
+                            <>
+                              <Link href={`/factory-orders/view?number=${l.purchaseOrderNumber}`} className="font-medium text-brand-700" aria-label={`${t("factoryOrder")} ${l.purchaseOrderNumber}`}>
+                                {l.purchaseOrderNumber}
+                              </Link>
+                              {l.purchaseOrderStatus && <PoStatusBadge status={l.purchaseOrderStatus} />}
+                            </>
+                          )}
+                          {l.unitCost !== null && <span className="text-zinc-500">{t("costEach", { amount: format.number(l.unitCost) })}</span>}
+                        </span>
                       </span>
                       <span className="inline-flex shrink-0 flex-col items-end">
                         <span className="text-xs text-zinc-500">
@@ -201,6 +223,15 @@ function Detail({ so, reload }: { so: SaleOrderDto; reload: () => void }) {
               <div className="flex justify-between font-semibold"><dt>{t("orderTotal")}</dt><dd><Money amount={so.total} /></dd></div>
               <div className="flex justify-between"><dt className="text-zinc-600">{t("received")}</dt><dd><Money amount={so.paid} /></dd></div>
               <div className="flex justify-between border-t border-black/5 pt-2 font-semibold"><dt>{tc("balance")}</dt><dd><Money amount={so.balance} /></dd></div>
+              {so.factoryCost !== null && (
+                <>
+                  <div className="flex justify-between border-t border-black/5 pt-2"><dt className="text-zinc-600">{t("factoryCost")}</dt><dd><Money amount={so.factoryCost} /></dd></div>
+                  <div className="flex justify-between font-semibold">
+                    <dt>{t("margin")}</dt>
+                    <dd>{so.margin === null ? <span className="text-xs font-normal text-zinc-500">{t("marginPending")}</span> : <Money amount={so.margin} />}</dd>
+                  </div>
+                </>
+              )}
             </dl>
           </Card>
           <Card className="p-4">
@@ -285,7 +316,15 @@ function MoneyForm({
   const valid = amount !== null && amount > 0 && !tooMuch && (!noteRequired || note.trim() !== "");
 
   return (
-    <SaveForm title={title} hint={hint} canSave={valid} onCancel={onCancel} onSave={() => onSave({ method, amount: amount ?? 0, note })} saveText={t("save")}>
+    <SaveForm
+      title={title}
+      hint={hint}
+      canSave={valid}
+      onCancel={onCancel}
+      onSave={() => onSave({ method, amount: amount ?? 0, note })}
+      saveText={t("save")}
+      messages={{ moreThanBalance: t("moreThanBalance"), moreThanPaid: t("moreThanPaid") }}
+    >
       <label className="block text-sm">
         <span className="mb-1 block font-semibold">{t("amountLabel")} *</span>
         <input
@@ -303,70 +342,5 @@ function MoneyForm({
         <input value={note} onChange={(e) => setNote(e.target.value)} className="min-h-11 w-full rounded-xl border border-black/10 px-3" />
       </label>
     </SaveForm>
-  );
-}
-
-/** An inline form that only asks for a reason (cancel, reverse). */
-function ReasonForm({ title, hint, confirm, onSave, onCancel }: { title: string; hint: string; confirm: string; onSave: (reason: string) => Promise<unknown>; onCancel: () => void }) {
-  const t = useTranslations("orderDetail");
-  const [reason, setReason] = useState("");
-  return (
-    <SaveForm title={title} hint={hint} canSave={reason.trim() !== ""} onCancel={onCancel} onSave={() => onSave(reason)} saveText={confirm}>
-      <label className="block text-sm">
-        <span className="mb-1 block font-semibold">{t("reasonLabel")} *</span>
-        <input value={reason} onChange={(e) => setReason(e.target.value)} className="min-h-11 w-full rounded-xl border border-black/10 px-3" />
-      </label>
-    </SaveForm>
-  );
-}
-
-function SaveForm({
-  title,
-  hint,
-  canSave,
-  saveText,
-  onSave,
-  onCancel,
-  children,
-}: {
-  title: string;
-  hint?: string;
-  canSave: boolean;
-  saveText: string;
-  onSave: () => Promise<unknown>;
-  onCancel: () => void;
-  children: ReactNode;
-}) {
-  const t = useTranslations("orderDetail");
-  const te = useTranslations("errors");
-  const [saving, setSaving] = useState(false);
-  const [problem, setProblem] = useState<unknown>(null);
-  const save = async () => {
-    setSaving(true);
-    setProblem(null);
-    try {
-      await onSave();
-    } catch (e) {
-      setProblem(e);
-      setSaving(false);
-    }
-  };
-  // A clash on the amount (someone else took a payment first) is explained in words.
-  const fieldCodes = problem instanceof ApiError ? Object.values(problem.fields).flat() : [];
-  return (
-    <Card role="region" aria-label={title} className="mb-5 max-w-lg p-4">
-      <h2 className="font-semibold text-brand-900">{title}</h2>
-      {hint && <p className="mb-3 text-xs text-zinc-600">{hint}</p>}
-      {children}
-      {problem !== null && (
-        <p role="alert" className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">
-          {fieldCodes.includes("moreThanBalance") ? t("moreThanBalance") : fieldCodes.includes("moreThanPaid") ? t("moreThanPaid") : te(errorKey(problem))}
-        </p>
-      )}
-      <div className="mt-4 flex gap-2">
-        <Button disabled={!canSave || saving} onClick={() => void save()}>{saveText}</Button>
-        <Button variant="ghost" onClick={onCancel}>{t("close")}</Button>
-      </div>
-    </Card>
   );
 }

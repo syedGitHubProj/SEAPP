@@ -5,15 +5,15 @@ import { useFormatter, useTranslations } from "next-intl";
 import { ResponsiveTable } from "@/components/ResponsiveTable";
 import { PoStatusBadge } from "@/components/StatusBadge";
 import { Badge, Button, Card, PageHeader, PrototypeNote } from "@/components/ui";
-import { goodsReceipts } from "@/data/sample";
-import { usePurchaseOrders } from "@/lib/prototype-store";
+import { goodsReceipts, purchaseOrders } from "@/data/sample";
 import { linkedSalesOrders } from "@/lib/purchasing";
 
 export default function ReceivingPage() {
   const t = useTranslations("receiving");
   const tc = useTranslations("common");
   const format = useFormatter();
-  const awaiting = usePurchaseOrders().filter((p) => p.status !== "received");
+  // Sample factory orders until receiving is built (Phase 3c).
+  const awaiting = purchaseOrders.filter((p) => p.status !== "received");
   const date = (d: string) => format.dateTime(new Date(`${d}T00:00:00`), { dateStyle: "medium" });
 
   return (

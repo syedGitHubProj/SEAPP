@@ -6,7 +6,8 @@ namespace SellEase.Api.Tests;
 
 public sealed record SaleLineDto(
     Guid Id, int LineNo, int Group, Guid? DesignId, string? DesignCode, string? DesignName, string ItemName,
-    string? MaterialName, string? ColorName, string? ColorHex, int Quantity, decimal? ListUnitPrice, decimal AgreedUnitPrice, decimal Total);
+    string? MaterialName, string? ColorName, string? ColorHex, int Quantity, decimal? ListUnitPrice, decimal AgreedUnitPrice, decimal Total,
+    string? PurchaseOrderNumber = null, string? PurchaseOrderStatus = null, decimal? UnitCost = null);
 public sealed record PaymentDto(
     Guid Id, string Number, string Kind, string Method, decimal Amount, int Direction, DateTimeOffset At,
     string TakenBy, string? Note, Guid? ReversesPaymentId, bool IsReversed);
@@ -17,14 +18,15 @@ public sealed record SaleOrderDto(
     Guid Id, string Number, Guid CustomerId, string CustomerNumber, string CustomerName, string CustomerPhone, string? CustomerAddress,
     DateOnly OrderDate, DateOnly DeliveryDate, Guid SalesmanId, string SalesmanName, string? Note,
     string Status, string PaymentStatus, decimal Total, decimal? ListTotal, decimal Paid, decimal Balance,
-    string? CancelReason, DateTimeOffset? CancelledAt, uint Version, SaleLineDto[] Lines, PaymentDto[] Payments);
+    string? CancelReason, DateTimeOffset? CancelledAt, uint Version, SaleLineDto[] Lines, PaymentDto[] Payments,
+    decimal? FactoryCost = null, decimal? Margin = null);
 
 [Collection(ApiCollection.Name)]
 public class SaleOrderTests(ApiFixture api)
 {
     private static readonly string NextWeek = DateTime.UtcNow.AddDays(7).ToString("yyyy-MM-dd");
 
-    private static async Task<CustomerDto> NewCustomerAsync(HttpClient client)
+    public static async Task<CustomerDto> NewCustomerAsync(HttpClient client)
     {
         var phone = "0300" + Random.Shared.Next(1_000_000, 9_999_999);
         var response = await client.PostAsJsonAsync("/api/customers", new { name = ApiFixture.UniqueName("Customer"), phone });
@@ -36,7 +38,7 @@ public class SaleOrderTests(ApiFixture api)
     /// A sofa design (3 seater 60,000; centre table 25,000; leather +15,000), sold with leather as
     /// 3 seater ×1 at 70,000 and centre table ×2 at 20,000 each: 110,000 in all.
     /// </summary>
-    private async Task<(DesignDto design, object order)> SofaOrderAsync(HttpClient salesman, object? advance = null)
+    public async Task<(DesignDto design, object order)> SofaOrderAsync(HttpClient salesman, object? advance = null)
     {
         var manager = await api.SignInAsync(ApiFixture.ManagerUser);
         var design = await TestCatalog.NewDesignAsync(manager);
@@ -58,14 +60,14 @@ public class SaleOrderTests(ApiFixture api)
         return (design, order);
     }
 
-    private static async Task<SaleOrderDto> PlaceAsync(HttpClient client, object order)
+    public static async Task<SaleOrderDto> PlaceAsync(HttpClient client, object order)
     {
         var response = await client.PostAsJsonAsync("/api/sale-orders", order);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<SaleOrderDto>())!;
     }
 
-    private async Task<SaleOrderDto> PlacedSofaOrderAsync(HttpClient salesman, decimal advance = 50_000m)
+    public async Task<SaleOrderDto> PlacedSofaOrderAsync(HttpClient salesman, decimal advance = 50_000m)
     {
         var (_, order) = await SofaOrderAsync(salesman, new { method = "cash", amount = advance });
         return await PlaceAsync(salesman, order);

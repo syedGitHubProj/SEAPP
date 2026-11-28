@@ -21,6 +21,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<SaleOrder> SaleOrders => Set<SaleOrder>();
     public DbSet<SaleOrderLine> SaleOrderLines => Set<SaleOrderLine>();
     public DbSet<SalePayment> SalePayments => Set<SalePayment>();
+    public DbSet<PurchaseOrder> PurchaseOrders => Set<PurchaseOrder>();
+    public DbSet<PurchaseOrderLine> PurchaseOrderLines => Set<PurchaseOrderLine>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configuration)
     {
@@ -180,6 +182,30 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             // An entry can be reversed only once.
             e.HasIndex(x => x.ReversesPaymentId).IsUnique().HasFilter("\"ReversesPaymentId\" IS NOT NULL");
             e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.TakenById).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<PurchaseOrder>(e =>
+        {
+            e.Property(x => x.Number).HasMaxLength(20);
+            e.Property(x => x.Note).HasMaxLength(1000);
+            e.Property(x => x.RejectReason).HasMaxLength(500);
+            e.Property(x => x.CancelReason).HasMaxLength(500);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(30);
+            e.HasIndex(x => x.Number).IsUnique();
+            e.HasIndex(x => x.CreatedById);
+            e.HasIndex(x => x.Status);
+            e.HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<SaleOrder>().WithMany().HasForeignKey(x => x.SaleOrderId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Factory>().WithMany().HasForeignKey(x => x.FactoryId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(x => x.Lines).WithOne().HasForeignKey(x => x.PurchaseOrderId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<PurchaseOrderLine>(e =>
+        {
+            e.HasOne<SaleOrderLine>().WithMany().HasForeignKey(x => x.SaleOrderLineId).OnDelete(DeleteBehavior.Restrict);
+            // A Sale Order line is on only one active factory order, even if two people order it at once.
+            e.HasIndex(x => x.SaleOrderLineId).IsUnique().HasFilter("\"IsActive\"");
         });
 
         b.Entity<AuditEntry>(e =>

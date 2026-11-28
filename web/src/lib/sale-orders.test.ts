@@ -4,7 +4,7 @@ import { discountOf, groupLines, orderItemsSummary } from "./sale-orders";
 
 const line = (lineNo: number, group: number, itemName: string, quantity: number, list: number | null, agreed: number, designName: string | null = "Shandar Bedroom Set"): SaleLineDto => ({
   id: String(lineNo), lineNo, group, designId: designName ? "d1" : null, designCode: designName ? "BD-210" : null, designName, itemName,
-  materialName: designName ? "Teak" : null, colorName: null, colorHex: null, quantity, listUnitPrice: list, agreedUnitPrice: agreed, total: agreed * quantity,
+  materialName: designName ? "Teak" : null, colorName: null, colorHex: null, quantity, listUnitPrice: list, agreedUnitPrice: agreed, total: agreed * quantity, purchaseOrderNumber: null, purchaseOrderStatus: null, unitCost: null,
 });
 
 const lines = [

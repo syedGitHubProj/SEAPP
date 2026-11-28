@@ -28,16 +28,16 @@ import {
   cashBook,
   customers,
   monthlyPnl,
+  purchaseOrders as samplePurchaseOrders,
   staffUsers,
   weekKpis,
 } from "@/data/sample";
 import { closingCash, profitAndLoss } from "@/lib/finance";
 import { useApiQuery } from "@/lib/api";
-import type { CategoryDto, DesignDto, SaleOrderSummaryDto } from "@/lib/api-types";
+import type { CategoryDto, DesignDto, PurchaseOrderDto, SaleOrderSummaryDto } from "@/lib/api-types";
 import { artFor } from "@/lib/catalog";
-import { usePurchaseOrders } from "@/lib/prototype-store";
 import { useMoney, useRole, useSession } from "@/lib/session";
-import { linkedSalesOrders, purchaseOrderTotal } from "@/lib/purchasing";
+import { purchaseOrderTotal } from "@/lib/purchasing";
 
 function ActionTile({ href, icon, title, hint, tone }: { href: string; icon: ReactNode; title: string; hint?: string; tone: string }) {
   return (
@@ -112,7 +112,8 @@ function SalesmanHome() {
 function ManagerDashboard() {
   const t = useTranslations("dashboard");
   const money = useMoney();
-  const late = usePurchaseOrders().filter((p) => p.status === "late");
+  const late = useApiQuery<PurchaseOrderDto[]>("/api/purchase-orders?status=late").data ?? [];
+  const waiting = useApiQuery<PurchaseOrderDto[]>("/api/purchase-orders?status=pendingApproval").data ?? [];
   return (
     <>
       <PageHeader title={t("manager.title")} subtitle={t("manager.subtitle")} />
@@ -137,11 +138,17 @@ function ManagerDashboard() {
       <section className="mt-6">
         <h2 className="mb-3 font-semibold text-brand-900">{t("alerts")}</h2>
         <Card className="divide-y divide-black/5">
+          {waiting.length > 0 && (
+            <Link href="/factory-orders" className="flex items-start gap-3 p-4 hover:bg-brand-50/50">
+              <Factory className="mt-0.5 size-5 shrink-0 text-amber-600" />
+              <p className="text-sm font-medium">{t("manager.waitingApproval", { count: waiting.length })}</p>
+            </Link>
+          )}
           {late.map((p) => (
-            <div key={p.number} className="flex items-start gap-3 p-4">
+            <Link key={p.number} href={`/factory-orders/view?number=${p.number}`} className="flex items-start gap-3 p-4 hover:bg-brand-50/50">
               <AlertTriangle className="mt-0.5 size-5 shrink-0 text-red-600" />
-              <p className="text-sm">{t("manager.lateFactory", { po: p.number, factory: p.factory, order: linkedSalesOrders(p.lines).join(", ") })}</p>
-            </div>
+              <p className="text-sm">{t("manager.lateFactory", { po: p.number, factory: p.factoryName, order: p.saleOrderNumber })}</p>
+            </Link>
           ))}
           <div className="flex items-start gap-3 p-4">
             <Truck className="mt-0.5 size-5 shrink-0 text-amber-600" />
@@ -163,7 +170,8 @@ function AdminDashboard() {
   const ta = useTranslations("audit");
   const pnl = profitAndLoss(monthlyPnl);
   const receivables = customers.reduce((s, c) => s + c.balance, 0);
-  const payables = usePurchaseOrders().reduce((s, p) => s + purchaseOrderTotal(p.lines) - p.paid, 0);
+  // Sample figure until factory payments are recorded (Phase 4).
+  const payables = samplePurchaseOrders.reduce((s, p) => s + purchaseOrderTotal(p.lines) - p.paid, 0);
   const cash = closingCash(cashBook.opening, cashBook.lines);
   return (
     <>

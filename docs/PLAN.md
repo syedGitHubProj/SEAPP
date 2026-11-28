@@ -224,9 +224,17 @@ Work is committed directly to `main` for now, with no pull requests (owner's dec
   - Payments: cash, bank transfer or card, with receipt numbers (RC-000001). No advance is required. A payment can't be more than the balance.
   - Manager/Admin: cancel a Sale Order with a reason (not once delivered or closed); give a refund with a reason (up to what was paid); reverse a payment or refund entered by mistake (a new entry the other way; the original stays, marked "Reversed").
   - Payment status: unpaid, part paid, paid or refunded, separate from the order status.
-  - Still sample data until 3b: factory orders, receiving, deliveries, dashboards' figures and finance.
-- **3b. Factory orders (next):** factory orders against real Sale Order lines; a Salesman's factory order has no cost and waits for a Manager to approve (entering the cost) or reject with a reason.
-- **3c. Receiving and delivery (later).**
+  - Still sample data: receiving, deliveries, most dashboard figures and finance.
+- **3b. Factory orders (done, 2026-11-28):**
+  - Factory orders are saved in the database, each against one Sale Order; every line points to the Sale Order line it is made for. One Sale Order can be split across several factories; a line is on only one active factory order (the database enforces it).
+  - Manager/Admin place them with a factory cost per piece; they start as "Ordered".
+  - A Salesman places them only for their own Sale Orders, with no cost; they wait ("Waiting for approval"). A Manager approves (entering the cost for every line) or rejects with a reason. The Salesman sees the reason, changes the factory, date or note, and sends it again. To change which items are on it, cancel it and place a new one.
+  - A Salesman sees only the factory orders they placed, and never sees costs or margins.
+  - Manager marks a factory order "In production". "Late" is shown when an ordered or in-production factory order is past its expected date.
+  - The Sale Order shows each line's factory order, and moves to "Factory ordered" once any line is on an approved factory order, and "In production" once every line is. Managers see the factory cost and the margin (once every line has a cost).
+  - Cancelling a factory order needs a reason and frees its lines (Manager until received; Salesman only while waiting or rejected). A Sale Order with active factory orders can't be cancelled until they are.
+  - Manager dashboard shows factory orders waiting for approval and late ones.
+- **3c. Receiving and delivery (next):** receiving goods from the factory (with inspection notes and an invoice photo), then delivery scheduling and proof of delivery.
 - Purchase orders to factories, created against a sales order; each PO line linked to a sales-order line, with factory cost. Production tracking.
 - Goods receipt with inspection notes and a photo of the factory invoice.
 - Delivery scheduling, worker assignments, proof of delivery.

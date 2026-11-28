@@ -162,6 +162,11 @@ export interface SaleLineDto {
   listUnitPrice: number | null;
   agreedUnitPrice: number;
   total: number;
+  /** The factory order this line is on (null if not ordered yet). */
+  purchaseOrderNumber: string | null;
+  purchaseOrderStatus: PurchaseOrderStatus | null;
+  /** Factory cost per piece; null for a Salesman or before a Manager enters it. */
+  unitCost: number | null;
 }
 
 /** Money in (payment) or out (refund), or the reversal of a mistaken entry. Never deleted. */
@@ -222,4 +227,53 @@ export interface SaleOrderDto {
   version: number;
   lines: SaleLineDto[];
   payments: SalePaymentDto[];
+  /** Factory cost of the lines ordered so far; null for a Salesman. */
+  factoryCost: number | null;
+  /** Total minus factory cost, once every line has a cost; otherwise null. */
+  margin: number | null;
+}
+
+export type PurchaseOrderStatus = "pendingApproval" | "rejected" | "ordered" | "inProduction" | "received" | "cancelled";
+
+/** One Sale Order line ordered from the factory. Costs are null for a Salesman. */
+export interface PoLineDto {
+  id: string;
+  saleOrderLineId: string;
+  saleOrderLineNo: number;
+  designCode: string | null;
+  designName: string | null;
+  itemName: string;
+  materialName: string | null;
+  colorName: string | null;
+  quantity: number;
+  agreedUnitPrice: number;
+  unitCost: number | null;
+  totalCost: number | null;
+}
+
+/** A factory (purchase) order, placed against one Sale Order. */
+export interface PurchaseOrderDto {
+  id: string;
+  number: string;
+  saleOrderNumber: string;
+  customerName: string;
+  factoryId: string;
+  factoryName: string;
+  createdBy: string;
+  createdById: string;
+  orderDate: string;
+  expectedDate: string;
+  note: string | null;
+  status: PurchaseOrderStatus;
+  /** Ordered or in production, and past its expected date. */
+  isLate: boolean;
+  rejectReason: string | null;
+  cancelReason: string | null;
+  approvedBy: string | null;
+  totalCost: number | null;
+  sellingTotal: number;
+  /** e.g. "Bed king, Side table ×2". */
+  items: string;
+  version: number;
+  lines: PoLineDto[];
 }

@@ -1,8 +1,8 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import type { DeliveryStatus, FulfilmentStatus, PurchaseOrderStatus } from "@/data/sample";
-import type { SalePaymentStatus } from "@/lib/api-types";
+import type { DeliveryStatus, FulfilmentStatus } from "@/data/sample";
+import type { PurchaseOrderStatus, SalePaymentStatus } from "@/lib/api-types";
 import { Badge, type Tone } from "./ui";
 
 const orderTones: Record<FulfilmentStatus, Tone> = {
@@ -29,14 +29,18 @@ export function PaymentStatusBadge({ status }: { status: SalePaymentStatus }) {
   return <Badge tone={paymentTones[status]}>{t(status)}</Badge>;
 }
 
-const poTones: Record<PurchaseOrderStatus, Tone> = {
+const poTones: Record<PurchaseOrderStatus | "late", Tone> = {
+  pendingApproval: "amber",
+  rejected: "red",
   ordered: "blue",
-  inProduction: "amber",
+  inProduction: "purple",
   late: "red",
   received: "green",
+  cancelled: "gray",
 };
 
-export function PoStatusBadge({ status }: { status: PurchaseOrderStatus }) {
+/** A factory order's status; pass "late" for one past its expected date. */
+export function PoStatusBadge({ status }: { status: PurchaseOrderStatus | "late" }) {
   const t = useTranslations("poStatus");
   return <Badge tone={poTones[status]}>{t(status)}</Badge>;
 }

@@ -6,85 +6,85 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Button, Card, Money, PageHeader } from "@/components/ui";
-import { nextPurchaseOrderSequence } from "@/data/sample";
-import { useApiQuery } from "@/lib/api";
-import type { FactoryDto } from "@/lib/api-types";
-import { formatOrderNumber } from "@/lib/orders";
-import {
-  createPurchaseOrder,
-  useCreatedPurchaseOrders,
-  usePurchaseOrders,
-  useSampleSalesOrders,
-} from "@/lib/prototype-store";
-import { linesAwaitingPurchase, soLineTotal } from "@/lib/purchasing";
+import { api, ApiError, errorKey, useApiQuery } from "@/lib/api";
+import type { FactoryDto, PurchaseOrderDto, SaleOrderDto, SaleOrderSummaryDto } from "@/lib/api-types";
+import { parseAmount } from "@/lib/catalog";
+import { useCan } from "@/lib/session";
 
 const inputClass = "min-h-11 w-full rounded-xl border border-black/10 bg-white px-3 text-sm";
 
+/** Sale Orders that can still get factory orders. */
+const open = (o: { status: string }) => !["cancelled", "delivered", "closed"].includes(o.status);
+
 export function NewPurchaseOrder() {
   const t = useTranslations("newPo");
+  const te = useTranslations("errors");
   const router = useRouter();
-  const salesOrders = useSampleSalesOrders();
-  const purchaseOrders = usePurchaseOrders();
-  const created = useCreatedPurchaseOrders();
   const params = useSearchParams();
+  // A Manager enters the factory cost now; a Salesman's factory order goes to a Manager for the cost.
+  const manages = useCan("operations.manage");
+  const seesCosts = useCan("catalog.prices");
+  const entersCost = manages && seesCosts;
   const factories = useApiQuery<FactoryDto[]>("/api/factories").data ?? [];
-
-  // Only sales orders that still have lines waiting for a factory can be chosen.
-  const candidates = salesOrders.filter(
-    (so) => so.status !== "cancelled" && linesAwaitingPurchase(so.number, so.lines, purchaseOrders).length > 0,
-  );
+  // The API sends a Salesman only their own Sale Orders.
+  const candidates = (useApiQuery<SaleOrderSummaryDto[]>("/api/sale-orders?take=300").data ?? []).filter(open);
 
   const [soNumber, setSoNumber] = useState(params.get("so") ?? "");
-  const [factory, setFactory] = useState("");
+  const so = useApiQuery<SaleOrderDto>(soNumber ? `/api/sale-orders/${encodeURIComponent(soNumber)}` : null).data;
+  const [factoryId, setFactoryId] = useState("");
   const [expected, setExpected] = useState("");
+  const [note, setNote] = useState("");
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [costs, setCosts] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState<unknown>(null);
 
-  const so = candidates.find((o) => o.number === soNumber);
-  const openLines = so ? linesAwaitingPurchase(so.number, so.lines, purchaseOrders) : [];
+  const current = so && so.number === soNumber.toUpperCase() && open(so) ? so : undefined;
+  const openLines = current ? current.lines.filter((l) => l.purchaseOrderNumber === null) : [];
   const isSelected = (id: string) => selected[id] ?? true; // all open lines ticked by default
-  const costOf = (id: string) => Number((costs[id] ?? "").replace(/[^\d]/g, "")) || 0;
-
+  const costOf = (id: string) => parseAmount(costs[id] ?? "") ?? 0;
   const chosen = openLines.filter((l) => isSelected(l.id));
   const totalCost = chosen.reduce((s, l) => s + costOf(l.id) * l.quantity, 0);
-  const valid = so && factory && expected && chosen.length > 0 && chosen.every((l) => costOf(l.id) > 0);
-  const poNumber = formatOrderNumber(nextPurchaseOrderSequence + created.length, "PO");
+  const valid = current && factoryId && expected && chosen.length > 0 && (!entersCost || chosen.every((l) => costOf(l.id) > 0));
 
-  const create = () => {
-    if (!so) return;
-    createPurchaseOrder({
-      number: poNumber,
-      factory,
-      date: new Date().toISOString().slice(0, 10),
-      expected,
-      paid: 0,
-      status: "ordered",
-      lines: chosen.map((l) => ({
-        soNumber: so.number,
-        soLineId: l.id,
-        description: l.description,
-        quantity: l.quantity,
-        unitCost: costOf(l.id),
-      })),
-    });
-    router.push("/factory-orders");
+  const create = async () => {
+    if (!current) return;
+    setSaving(true);
+    setProblem(null);
+    try {
+      const po = await api<PurchaseOrderDto>("/api/purchase-orders", {
+        method: "POST",
+        json: {
+          saleOrderNumber: current.number,
+          factoryId,
+          expectedDate: expected,
+          note,
+          lines: chosen.map((l) => ({ saleOrderLineId: l.id, unitCost: entersCost ? costOf(l.id) : null })),
+        },
+      });
+      router.push(`/factory-orders/view?number=${po.number}`);
+    } catch (e) {
+      setProblem(e);
+      setSaving(false);
+    }
   };
+  const taken = problem instanceof ApiError && Object.values(problem.fields).flat().includes("alreadyOrdered");
 
   return (
     <>
       <Link href="/factory-orders" className="mb-3 inline-flex min-h-10 items-center gap-1 text-sm font-medium text-brand-700">
-        <ArrowLeft className="size-4" /> {t("back")}
+        <ArrowLeft className="size-4 rtl:rotate-180" /> {t("back")}
       </Link>
-      <PageHeader title={t("title")} subtitle={t("subtitle", { number: poNumber })} />
+      <PageHeader title={t("title")} subtitle={t("subtitle")} />
 
-      <div className="grid gap-5 lg:grid-cols-[1fr_22rem]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="space-y-5">
           <Card className="p-4">
             <label className="block text-sm">
               <span className="mb-1 block font-semibold">{t("salesOrder")} *</span>
               <select
                 className={inputClass}
-                value={so ? soNumber : ""}
+                value={candidates.some((o) => o.number === soNumber) ? soNumber : ""}
                 onChange={(e) => {
                   setSoNumber(e.target.value);
                   setSelected({});
@@ -94,51 +94,53 @@ export function NewPurchaseOrder() {
                 <option value="">{t("chooseSalesOrder")}</option>
                 {candidates.map((o) => (
                   <option key={o.number} value={o.number}>
-                    {o.number} — {o.customer}
+                    {o.number} — {o.customerName}
                   </option>
                 ))}
               </select>
             </label>
-            {candidates.length === 0 && <p className="mt-2 text-sm text-zinc-500">{t("nothingToOrder")}</p>}
-            {soNumber && !so && candidates.length > 0 && (
-              <p className="mt-2 text-sm text-zinc-500">{t("alreadyOrdered", { number: soNumber })}</p>
-            )}
+            {current && openLines.length === 0 && <p className="mt-2 text-sm text-zinc-500">{t("alreadyOrdered", { number: current.number })}</p>}
           </Card>
 
-          {so && (
+          {openLines.length > 0 && (
             <Card className="p-4">
               <h2 className="mb-1 font-semibold text-brand-900">{t("linesTitle")}</h2>
               <p className="mb-3 text-xs text-zinc-500">{t("linesHint")}</p>
               <ul className="divide-y divide-black/5">
-                {openLines.map((l) => (
-                  <li key={l.id} className="flex flex-wrap items-center gap-3 py-3">
-                    <label className="flex min-w-0 flex-1 items-center gap-3">
-                      <input
-                        type="checkbox"
-                        checked={isSelected(l.id)}
-                        onChange={(e) => setSelected((s) => ({ ...s, [l.id]: e.target.checked }))}
-                        className="size-5 shrink-0 accent-brand-700"
-                      />
-                      <span className="min-w-0">
-                        <span className="block font-medium">{l.description}</span>
-                        <span className="block text-xs text-zinc-500">
-                          {t("qtyAndSale", { qty: l.quantity })} <Money amount={soLineTotal(l)} />
+                {openLines.map((l) => {
+                  const label = [l.designName, l.itemName].filter(Boolean).join(" — ");
+                  return (
+                    <li key={l.id} className="flex flex-wrap items-center gap-3 py-3">
+                      <label className="flex min-w-0 flex-1 items-center gap-3">
+                        <input
+                          type="checkbox"
+                          checked={isSelected(l.id)}
+                          onChange={(e) => setSelected((s) => ({ ...s, [l.id]: e.target.checked }))}
+                          className="size-5 shrink-0 accent-brand-700"
+                        />
+                        <span className="min-w-0">
+                          <span className="block font-medium">{label}</span>
+                          <span className="block text-xs text-zinc-500">
+                            {[l.materialName, l.colorName].filter(Boolean).join(" · ")} {t("qtyAndSale", { qty: l.quantity })} <Money amount={l.total} />
+                          </span>
                         </span>
-                      </span>
-                    </label>
-                    <label className="w-full text-sm sm:w-44">
-                      <span className="mb-1 block text-xs font-medium text-zinc-600">{t("unitCost")}</span>
-                      <input
-                        inputMode="numeric"
-                        aria-label={t("unitCostFor", { item: l.description })}
-                        disabled={!isSelected(l.id)}
-                        value={costs[l.id] ?? ""}
-                        onChange={(e) => setCosts((c) => ({ ...c, [l.id]: e.target.value }))}
-                        className={`${inputClass} tabular-nums disabled:bg-zinc-100`}
-                      />
-                    </label>
-                  </li>
-                ))}
+                      </label>
+                      {entersCost && (
+                        <label className="w-full text-sm sm:w-44">
+                          <span className="mb-1 block text-xs font-medium text-zinc-600">{t("unitCost")}</span>
+                          <input
+                            inputMode="numeric"
+                            aria-label={t("unitCostFor", { item: l.itemName })}
+                            disabled={!isSelected(l.id)}
+                            value={costs[l.id] ?? ""}
+                            onChange={(e) => setCosts((c) => ({ ...c, [l.id]: e.target.value }))}
+                            className={`${inputClass} tabular-nums disabled:bg-zinc-100`}
+                          />
+                        </label>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </Card>
           )}
@@ -147,10 +149,10 @@ export function NewPurchaseOrder() {
         <Card className="h-fit p-4 lg:sticky lg:top-20">
           <label className="mb-4 block text-sm">
             <span className="mb-1 block font-semibold">{t("factory")} *</span>
-            <select className={inputClass} value={factory} onChange={(e) => setFactory(e.target.value)}>
+            <select className={inputClass} value={factoryId} onChange={(e) => setFactoryId(e.target.value)}>
               <option value="">{t("chooseFactory")}</option>
               {factories.map((f) => (
-                <option key={f.id} value={f.name}>{f.name} — {f.city}</option>
+                <option key={f.id} value={f.id}>{f.name} — {f.city}</option>
               ))}
             </select>
           </label>
@@ -158,18 +160,31 @@ export function NewPurchaseOrder() {
             <span className="mb-1 block font-semibold">{t("expected")} *</span>
             <input type="date" className={inputClass} value={expected} onChange={(e) => setExpected(e.target.value)} />
           </label>
-          <dl className="space-y-1.5 border-t border-black/5 pt-3 text-sm">
-            <div className="flex justify-between font-semibold"><dt>{t("totalCost")}</dt><dd><Money amount={totalCost} /></dd></div>
-            {so && totalCost > 0 && (
-              <div className="flex justify-between text-zinc-600">
-                <dt>{t("marginOnLines")}</dt>
-                <dd><Money amount={chosen.reduce((s, l) => s + soLineTotal(l), 0) - totalCost} /></dd>
-              </div>
-            )}
-          </dl>
-          {!valid && <p className="mt-3 text-xs text-zinc-500">{t("fillRequired")}</p>}
-          <Button className="mt-4 w-full" disabled={!valid} onClick={create}>
-            {t("create")}
+          <label className="mb-4 block text-sm">
+            <span className="mb-1 block font-semibold">{t("note")}</span>
+            <input className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} />
+          </label>
+          {entersCost ? (
+            <dl className="space-y-1.5 border-t border-black/5 pt-3 text-sm">
+              <div className="flex justify-between font-semibold"><dt>{t("totalCost")}</dt><dd><Money amount={totalCost} /></dd></div>
+              {totalCost > 0 && (
+                <div className="flex justify-between text-zinc-600">
+                  <dt>{t("marginOnLines")}</dt>
+                  <dd><Money amount={chosen.reduce((s, l) => s + l.total, 0) - totalCost} /></dd>
+                </div>
+              )}
+            </dl>
+          ) : (
+            <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">{t("needsApproval")}</p>
+          )}
+          {!valid && <p className="mt-3 text-xs text-zinc-500">{t(entersCost ? "fillRequiredCosts" : "fillRequired")}</p>}
+          {problem !== null && (
+            <p role="alert" className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">
+              {taken ? t("itemsTaken") : te(errorKey(problem))}
+            </p>
+          )}
+          <Button className="mt-4 w-full" disabled={!valid || saving} onClick={() => void create()}>
+            {entersCost ? t("create") : t("send")}
           </Button>
         </Card>
       </div>

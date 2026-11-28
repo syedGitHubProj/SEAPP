@@ -6,11 +6,9 @@ import { useState } from "react";
 import { QuickAddForm } from "@/components/QuickAddForm";
 import { SwitchActiveButton } from "@/components/SwitchActiveButton";
 import { ResponsiveTable } from "@/components/ResponsiveTable";
-import { Badge, Button, Card, LoadState, Money, PageHeader, PrototypeNote } from "@/components/ui";
+import { Badge, Button, Card, LoadState, PageHeader, PrototypeNote } from "@/components/ui";
 import { api, errorKey, useApiQuery } from "@/lib/api";
-import type { FactoryDto } from "@/lib/api-types";
-import { usePurchaseOrders } from "@/lib/prototype-store";
-import { purchaseOrderTotal } from "@/lib/purchasing";
+import type { FactoryDto, PurchaseOrderDto } from "@/lib/api-types";
 import { useCan } from "@/lib/session";
 
 type Editing = { mode: "add" } | { mode: "edit"; factory: FactoryDto } | null;
@@ -20,7 +18,7 @@ export default function FactoriesPage() {
   const tc = useTranslations("common");
   const te = useTranslations("errors");
   const canEdit = useCan("factories.edit");
-  const purchaseOrders = usePurchaseOrders();
+  const purchaseOrders = useApiQuery<PurchaseOrderDto[]>(canEdit ? "/api/purchase-orders?take=300" : null).data ?? [];
   const [showInactive, setShowInactive] = useState(false);
   const [editing, setEditing] = useState<Editing>(null);
   const [problem, setProblem] = useState<unknown>(null);
@@ -32,10 +30,9 @@ export default function FactoriesPage() {
     return <Card className="p-6 text-center text-sm text-zinc-600">{t("noAccess")}</Card>;
   }
 
-  // Until Phase 3, factory orders are sample data matched by factory name.
-  const openOrders = (name: string) => purchaseOrders.filter((p) => p.factory === name && p.status !== "received").length;
-  const owed = (name: string) =>
-    purchaseOrders.filter((p) => p.factory === name).reduce((s, p) => s + purchaseOrderTotal(p.lines) - p.paid, 0);
+  // Factory orders not yet received or cancelled (from the newest 300). What is owed to each factory comes in Phase 4.
+  const openOrders = (id: string) =>
+    purchaseOrders.filter((p) => p.factoryId === id && p.status !== "received" && p.status !== "cancelled").length;
 
   const fields = [
     { name: "name", label: t("name"), required: true },
@@ -121,8 +118,7 @@ export default function FactoriesPage() {
             { key: "phone", label: t("phone"), render: (f) => <a href={`tel:${f.phone}`} className="text-brand-700">{f.phone}</a> },
             { key: "city", label: t("city"), render: (f) => f.city },
             { key: "speciality", label: t("speciality"), render: (f) => <span className="text-zinc-600">{f.speciality || tc("none")}</span> },
-            { key: "open", label: t("openOrders"), align: "end", render: (f) => openOrders(f.name) },
-            { key: "owed", label: t("owed"), align: "end", render: (f) => <Money amount={owed(f.name)} /> },
+            { key: "open", label: t("openOrders"), align: "end", render: (f) => openOrders(f.id) },
             {
               key: "edit",
               label: tc("edit"),

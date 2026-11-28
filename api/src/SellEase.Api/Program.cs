@@ -107,6 +107,7 @@ app.MapFactoryEndpoints();
 app.MapCatalogEndpoints();
 app.MapPhotoEndpoints();
 app.MapSaleOrderEndpoints();
+app.MapPurchaseOrderEndpoints();
 
 app.Run();
 

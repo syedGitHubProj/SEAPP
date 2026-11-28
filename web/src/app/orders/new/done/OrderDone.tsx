@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, CheckCircle2 } from "lucide-react";
+import { CalendarDays, CheckCircle2, Factory } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { OrderSteps } from "@/components/OrderFlow";
@@ -57,7 +57,10 @@ export function OrderDone() {
         </dl>
         <div className="space-y-2 p-4 pt-0">
           <p className="rounded-xl bg-brand-50 p-3 text-sm text-brand-900">{t("nextStep")}</p>
-          <LinkButton href={`/orders/view?number=${order.number}`} className="w-full">
+          <LinkButton href={`/factory-orders/new?so=${order.number}`} className="w-full">
+            <Factory className="size-4" /> {t("createPo")}
+          </LinkButton>
+          <LinkButton href={`/orders/view?number=${order.number}`} variant="secondary" className="w-full">
             {t("viewOrder")}
           </LinkButton>
           <LinkButton href="/catalog" variant="ghost" className="w-full">

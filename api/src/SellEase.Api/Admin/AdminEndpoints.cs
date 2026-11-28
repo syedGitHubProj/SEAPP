@@ -43,6 +43,7 @@ public static partial class AdminEndpoints
                 nameof(Design) => [nameof(Design), nameof(DesignMaterial), nameof(DesignColor), nameof(DesignItem), nameof(DesignAccessory), nameof(DesignPhoto)],
                 nameof(Category) => [nameof(Category), nameof(CategoryItem)],
                 nameof(SaleOrder) => [nameof(SaleOrder), nameof(SaleOrderLine), nameof(SalePayment)],
+                nameof(PurchaseOrder) => [nameof(PurchaseOrder), nameof(PurchaseOrderLine)],
                 _ => [entityType],
             };
             query = query.Where(a => types.Contains(a.EntityType));
@@ -98,6 +99,15 @@ public static partial class AdminEndpoints
         foreach (var (id, orderNumber) in orderNumbers) Add(nameof(SaleOrder), id, orderNumber);
         foreach (var l in saleLines) Add(nameof(SaleOrderLine), l.Id, $"{orderNumbers.GetValueOrDefault(l.SaleOrderId, "?")} · {l.ItemName}");
         foreach (var p in salePayments) Add(nameof(SalePayment), p.Id, $"{orderNumbers.GetValueOrDefault(p.SaleOrderId, "?")} · {p.Number}");
+
+        // A factory order's lines are named "PO-000032 · Bed king".
+        ids = IdsOf(nameof(PurchaseOrderLine));
+        var poLines = await db.PurchaseOrderLines.Where(l => ids.Contains(l.Id))
+            .Join(db.SaleOrderLines, l => l.SaleOrderLineId, s => s.Id, (l, s) => new { l.Id, l.PurchaseOrderId, s.ItemName }).ToListAsync();
+        var poIds = IdsOf(nameof(PurchaseOrder)).Concat(poLines.Select(l => l.PurchaseOrderId)).Distinct().ToArray();
+        var poNumbers = await db.PurchaseOrders.Where(p => poIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Number);
+        foreach (var (id, poNumber) in poNumbers) Add(nameof(PurchaseOrder), id, poNumber);
+        foreach (var l in poLines) Add(nameof(PurchaseOrderLine), l.Id, $"{poNumbers.GetValueOrDefault(l.PurchaseOrderId, "?")} · {l.ItemName}");
 
         ids = IdsOf(nameof(AppUser));
         foreach (var u in await db.Users.Where(u => ids.Contains(u.Id)).Select(u => new { u.Id, u.FullName, u.UserName }).ToListAsync())

@@ -80,10 +80,13 @@
     "refunded": "Refunded"
   },
   "poStatus": {
+    "pendingApproval": "Waiting for approval",
+    "rejected": "Rejected",
     "ordered": "Ordered",
     "inProduction": "In production",
     "late": "Late",
-    "received": "Received"
+    "received": "Received",
+    "cancelled": "Cancelled"
   },
   "deliveryStatus": {
     "scheduled": "Scheduled",
@@ -165,9 +168,10 @@
       "reportsHint": "Sales, P&L, balance sheet",
       "todaySummary": "Today's summary",
       "todaySummaryHint": "In / out overview",
-      "lateFactory": "{po} from {factory} is late (for Sale Order {order}).",
+      "lateFactory": "{po} from {factory} is late (for {order}).",
       "deliveryNoTeam": "Delivery for Sale Order {order} has no team assigned yet.",
-      "expenseWaiting": "1 expense is waiting for your approval."
+      "expenseWaiting": "1 expense is waiting for your approval.",
+      "waitingApproval": "{count, plural, one {# factory order waits} other {# factory orders wait}} for your approval"
     },
     "admin": {
       "title": "Owner overview",
@@ -290,7 +294,8 @@
     "delivery": "Delivery (expected)",
     "createAnother": "Create another Sale Order",
     "viewOrder": "View Sale Order",
-    "nextStep": "Factory orders for this Sale Order come in the next step of the app (Phase 3b)."
+    "nextStep": "Next step: order this furniture from a factory. The factory order is linked to this Sale Order.",
+    "createPo": "Create factory order"
   },
   "orders": {
     "title": "All Sale Orders",
@@ -324,18 +329,29 @@
   },
   "factoryOrders": {
     "title": "Factory orders",
-    "subtitle": "Purchase orders placed with factories. Each one is linked to the Sale Order it is made for.",
+    "subtitle": "Orders placed with factories, each against a Sale Order. A Salesman's factory order waits for a Manager to approve it and enter the cost.",
     "new": "New factory order",
-    "owedToFactories": "Still owed to factories",
     "number": "PO no.",
     "factory": "Factory",
     "forOrder": "For Sale Order",
     "items": "Items",
     "expected": "Expected",
     "cost": "Cost",
-    "owed": "Owed",
     "status": "Status",
-    "note": "Factory orders you create in this demo appear at the top. Recording factory payments arrives in Phase 4."
+    "note": "Tap a factory order number to see its items. Receiving and factory payments come in later steps.",
+    "myTitle": "My factory orders",
+    "empty": "No factory orders here.",
+    "filters": {
+      "all": "All",
+      "pendingApproval": "Waiting for approval",
+      "late": "Late",
+      "ordered": "Ordered",
+      "inProduction": "In production",
+      "rejected": "Rejected",
+      "cancelled": "Cancelled"
+    },
+    "filterLabel": "Show",
+    "waitingCount": "{count, plural, one {# factory order is} other {# factory orders are}} waiting for your approval."
   },
   "receiving": {
     "title": "Receiving",
@@ -502,28 +518,40 @@
     "reverseTitle": "Reverse {number}",
     "reverseHint": "Use this only for a payment or refund entered by mistake. The entry stays on record, with a reversal next to it.",
     "moreThanBalance": "That's more than the balance.",
-    "moreThanPaid": "That's more than the customer has paid."
+    "moreThanPaid": "That's more than the customer has paid.",
+    "createPo": "Create factory order",
+    "factoryOrder": "Factory order",
+    "notOrdered": "Not ordered yet",
+    "factoryCost": "Factory cost so far",
+    "margin": "Margin before other costs",
+    "marginPending": "Known once every item has a factory cost",
+    "costEach": "cost {amount} each"
   },
   "newPo": {
     "back": "Back to factory orders",
     "title": "New factory order",
-    "subtitle": "Purchase order {number}, made against a customer's Sale Order",
+    "subtitle": "Made against a customer's Sale Order",
     "salesOrder": "For Sale Order",
     "chooseSalesOrder": "Select a Sale Order…",
-    "nothingToOrder": "Every Sale Order already has all its items on factory orders.",
+    "nothingToOrder": "Every open Sale Order already has all its items on factory orders.",
     "linesTitle": "Items to order from this factory",
     "linesHint": "Untick items that will go to a different factory; you can order them separately.",
     "qtyAndSale": "Qty {qty} · sold for",
-    "unitCost": "Factory cost per piece (Rs.) *",
+    "unitCost": "Factory cost per piece *",
     "unitCostFor": "Factory cost per piece for {item}",
     "factory": "Factory",
     "chooseFactory": "Select a factory…",
     "expected": "Expected completion",
+    "note": "Note for the factory (optional)",
     "totalCost": "Total factory cost",
     "marginOnLines": "Margin on these items",
-    "fillRequired": "Choose a Sale Order, at least one item with its factory cost, a factory and a completion date.",
+    "fillRequired": "Choose a Sale Order, at least one item, a factory and a completion date.",
+    "fillRequiredCosts": "Choose a Sale Order, at least one item with its factory cost, a factory and a completion date.",
+    "needsApproval": "A Manager will check this factory order and enter the factory cost before it goes ahead.",
     "create": "Create factory order",
-    "alreadyOrdered": "All items on Sale Order {number} are already on factory orders. Choose another Sale Order."
+    "send": "Send for approval",
+    "alreadyOrdered": "All items on Sale Order {number} are already on factory orders. Choose another Sale Order.",
+    "itemsTaken": "An item was put on another factory order meanwhile. Reload and try again."
   },
   "factories": {
     "title": "Factories",
@@ -585,7 +613,12 @@
     "orderCancelled": "This Sale Order is cancelled.",
     "cannotCancel": "This Sale Order can't be cancelled (it is delivered, closed or already cancelled).",
     "alreadyReversed": "That entry has already been reversed.",
-    "reverseRefundFirst": "Reverse the refund first: this money was already given back."
+    "reverseRefundFirst": "Reverse the refund first: this money was already given back.",
+    "orderClosed": "This Sale Order is cancelled, delivered or closed.",
+    "cannotChange": "This factory order can't be changed any more.",
+    "notWaiting": "This factory order is no longer waiting for approval.",
+    "cancelFactoryOrdersFirst": "Cancel its factory orders first.",
+    "alreadyOrdered": "Already on another factory order"
   },
   "designEditor": {
     "newTitle": "New design",
@@ -744,5 +777,47 @@
     "cash": "Cash",
     "bank": "Bank transfer",
     "card": "Card"
+  },
+  "poDetail": {
+    "back": "Back to factory orders",
+    "notFound": "Factory order {number} was not found.",
+    "title": "Factory order {number}",
+    "subtitle": "{factory} · for {saleOrder} ({customer}) · placed by {by}",
+    "status": "Status",
+    "expected": "Expected completion",
+    "ordered": "Ordered on",
+    "totalCost": "Factory cost",
+    "margin": "Margin on these items",
+    "sellingTotal": "Sold for",
+    "items": "Items",
+    "qty": "Qty",
+    "soldFor": "Sold for (each)",
+    "unitCost": "Factory cost (each)",
+    "costFor": "Factory cost per piece for {item}",
+    "note": "Note",
+    "approvedBy": "Approved by {name}",
+    "rejected": "Rejected: {reason}",
+    "rejectedHint": "Change the factory, date or note and send it again, or cancel it.",
+    "cancelled": "Cancelled: {reason}",
+    "waiting": "Waiting for a Manager to approve it and enter the factory cost.",
+    "approve": "Approve",
+    "approveTitle": "Approve and enter the factory cost",
+    "reject": "Reject",
+    "rejectTitle": "Send back to the Salesman",
+    "startProduction": "Mark in production",
+    "edit": "Change",
+    "editTitle": "Change factory order",
+    "resend": "Send again",
+    "cancel": "Cancel factory order",
+    "cancelTitle": "Cancel this factory order",
+    "cancelHint": "Its items become free to order from another factory.",
+    "reasonLabel": "Reason",
+    "save": "Save",
+    "close": "Close",
+    "late": "Late"
+  },
+  "inlineForm": {
+    "reasonLabel": "Reason",
+    "close": "Close"
   }
 }
