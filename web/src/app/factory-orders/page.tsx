@@ -1,7 +1,6 @@
 "use client";
 
 import { Plus } from "lucide-react";
-import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { ResponsiveTable } from "@/components/ResponsiveTable";
 import { PoStatusBadge } from "@/components/StatusBadge";
@@ -40,10 +39,11 @@ export default function FactoryOrdersPage() {
             label: t("forOrder"),
             render: (p) => (
               <span className="inline-flex flex-wrap justify-end gap-x-2 md:justify-start">
+                {/* Sample Sale Orders until Phase 3b, so not linked to the real ones. */}
                 {linkedSalesOrders(p.lines).map((n) => (
-                  <Link key={n} href={`/orders/view?number=${n}`} className="font-medium text-brand-700 underline-offset-2 hover:underline">
+                  <span key={n} className="font-medium">
                     {n}
-                  </Link>
+                  </span>
                 ))}
               </span>
             ),

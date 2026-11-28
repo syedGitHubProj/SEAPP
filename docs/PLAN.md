@@ -212,9 +212,21 @@ Work is committed directly to `main` for now, with no pull requests (owner's dec
   - A Salesman never sees catalogue prices or factory costs; they always type the agreed selling price per piece, with a quantity per item.
   - A Salesman's factory order has no cost. It waits for a Manager, who enters the factory cost per line and approves, or rejects with a reason; the Salesman sees the reason and can fix and resend.
   - One Sale Order can be split across several factory orders (different factories); each Sale Order line is on only one active factory order.
-  - A design's chosen items (Bed king ×1, Side table ×2…) are saved on the Sale Order line. Decide in 3a whether each item becomes its own line, so items of one design can go to different factories.
+  - Each chosen item (Bed king ×1, Side table ×2…) is its own Sale Order line, so items of one design can go to different factories (decided 2026-11-28).
 - Advances and balance collections.
 - Cancellations and refunds with a reason and approval.
+
+*Built in steps*, each committed to `main` with its tests:
+- **3a. Sale Orders and payments (done, 2026-11-28):**
+  - Sale Orders are saved in the database (no longer in the browser). Each chosen item is its own line (owner's choice), grouped under its design, so items can later go to different factories.
+  - The salesman types an agreed price per piece for each item; Managers see it filled in with the catalogue price. The server looks every item up in the catalogue again and keeps a snapshot (names, material, colour, catalogue price and agreed price) on each line. A material's extra charge is added to the design's first chosen item.
+  - A Salesman sees only their own Sale Orders (list, detail and payments); Manager and Admin see all.
+  - Payments: cash, bank transfer or card, with receipt numbers (RC-000001). No advance is required. A payment can't be more than the balance.
+  - Manager/Admin: cancel a Sale Order with a reason (not once delivered or closed); give a refund with a reason (up to what was paid); reverse a payment or refund entered by mistake (a new entry the other way; the original stays, marked "Reversed").
+  - Payment status: unpaid, part paid, paid or refunded, separate from the order status.
+  - Still sample data until 3b: factory orders, receiving, deliveries, dashboards' figures and finance.
+- **3b. Factory orders (next):** factory orders against real Sale Order lines; a Salesman's factory order has no cost and waits for a Manager to approve (entering the cost) or reject with a reason.
+- **3c. Receiving and delivery (later).**
 - Purchase orders to factories, created against a sales order; each PO line linked to a sales-order line, with factory cost. Production tracking.
 - Goods receipt with inspection notes and a photo of the factory invoice.
 - Delivery scheduling, worker assignments, proof of delivery.

@@ -76,7 +76,8 @@
   "paymentStatus": {
     "unpaid": "Unpaid",
     "partial": "Part paid",
-    "paid": "Paid"
+    "paid": "Paid",
+    "refunded": "Refunded"
   },
   "poStatus": {
     "ordered": "Ordered",
@@ -138,7 +139,8 @@
       "myOrders": "My Sale Orders",
       "receivePayment": "Receive payment",
       "browseDesigns": "Browse designs",
-      "recentOrders": "My recent Sale Orders"
+      "recentOrders": "My recent Sale Orders",
+      "noOrders": "No Sale Orders yet."
     },
     "manager": {
       "title": "Showroom manager",
@@ -225,9 +227,10 @@
     "more": "More: {name}",
     "addToOrder": "Add to Sale Order",
     "catalogPrice": "Catalogue price (chosen items)",
-    "agreedPrice": "Agreed selling price (for the chosen items)",
-    "agreedPriceHint": "The price agreed with the customer for the chosen items. Change it if you give a discount.",
-    "agreedPriceTypeHint": "Type the price agreed with the customer for the chosen items.",
+    "pricePerPiece": "Agreed price per piece",
+    "agreedPriceFor": "Agreed price for {name}",
+    "agreedPriceHint": "Each item shows its catalogue price per piece. Change it if you give a discount.",
+    "agreedPriceTypeHint": "Type the price per piece agreed with the customer for each chosen item.",
     "discount": "Discount from catalogue",
     "notFound": "This design isn't in the catalogue (it may have been switched off).",
     "editDesign": "Edit design",
@@ -258,28 +261,26 @@
     "saveAndReceive": "Save & receive advance"
   },
   "advance": {
-    "title": "Receive advance",
-    "orderLabel": "Sale Order {number}",
-    "noOrder": "There is no Sale Order waiting for an advance.",
+    "title": "Save Sale Order",
+    "subtitle": "Take an advance now if the customer pays one.",
+    "noOrder": "There is no Sale Order waiting to be saved.",
     "startOrder": "Start a new Sale Order",
     "orderTotal": "Sale Order total",
-    "advanceAmount": "Advance amount (Rs.)",
+    "advanceAmount": "Advance amount",
+    "advanceHint": "Leave blank if no advance is paid now.",
     "tooMuch": "The advance can't be more than the Sale Order total.",
-    "paymentMethod": "Payment method",
-    "methods": {
-      "cash": "Cash",
-      "bank": "Bank transfer",
-      "other": "Other"
-    },
     "notes": "Notes (optional)",
     "advanceReceived": "Advance received",
     "balance": "Balance",
-    "recordPayment": "Record payment",
-    "savingCustomer": "Saving the new customer…"
+    "saveWithAdvance": "Save and record advance",
+    "saveWithoutAdvance": "Save without advance",
+    "saving": "Saving…",
+    "itemsChanged": "An item may have been switched off or changed in the catalogue. Remove it and add it again.",
+    "dateInPast": "The delivery date can't be in the past."
   },
   "done": {
     "title": "Sale Order created successfully!",
-    "none": "No Sale Order has been created yet.",
+    "none": "This Sale Order wasn't found.",
     "orderNo": "Sale Order no.",
     "customer": "Customer",
     "items": "Items",
@@ -287,13 +288,9 @@
     "advance": "Advance received",
     "balance": "Balance",
     "delivery": "Delivery (expected)",
-    "viewInvoice": "View invoice",
-    "invoiceLater": "Printable invoices arrive in Phase 4.",
     "createAnother": "Create another Sale Order",
-    "goToOrders": "Go to Sale Orders",
-    "nextStepPo": "Next step: order this furniture from a factory. The factory order is linked to this Sale Order.",
-    "createPo": "Create factory order",
-    "viewOrder": "View Sale Order"
+    "viewOrder": "View Sale Order",
+    "nextStep": "Factory orders for this Sale Order come in the next step of the app (Phase 3b)."
   },
   "orders": {
     "title": "All Sale Orders",
@@ -306,7 +303,10 @@
     "delivery": "Delivery",
     "payment": "Payment",
     "status": "Status",
-    "note": "Tap a Sale Order number to see its items and factory orders. Sale Orders you create in this demo appear at the top (saved in this browser only)."
+    "note": "Tap a Sale Order number to see its items and payments.",
+    "search": "Search Sale Order no., customer or phone",
+    "empty": "No Sale Orders yet.",
+    "salesman": "Salesman"
   },
   "customers": {
     "title": "Customers",
@@ -453,7 +453,6 @@
     "backToOrders": "Back to Sale Orders",
     "title": "Sale Order {number}",
     "subtitle": "{customer} · {date} · Salesman: {salesman}",
-    "createPo": "Create factory order",
     "status": "Sale Order status",
     "payment": "Payment",
     "delivery": "Delivery promised",
@@ -461,15 +460,49 @@
     "item": "Item",
     "qty": "Qty",
     "agreedPrice": "Agreed price",
-    "factoryOrder": "Factory order",
-    "notOrdered": "Not ordered yet",
-    "factoryCost": "Factory cost",
     "discount": "Discount given",
     "orderTotal": "Sale Order total",
     "received": "Received from customer",
-    "factoryCostTotal": "Factory cost so far",
-    "grossMargin": "Margin before other costs",
-    "marginPending": "After all items are ordered"
+    "phone": "Phone",
+    "address": "Delivery address",
+    "note": "Note",
+    "catalogPrice": "Catalogue price",
+    "cancelled": "Cancelled: {reason}",
+    "payments": "Payments",
+    "noPayments": "No payments yet.",
+    "receipt": "Receipt",
+    "when": "When",
+    "kind": "Type",
+    "method": "Method",
+    "amount": "Amount",
+    "takenBy": "By",
+    "kinds": {
+      "payment": "Payment",
+      "refund": "Refund",
+      "reversal": "Reversal"
+    },
+    "reversed": "Reversed",
+    "each": "each",
+    "takePayment": "Take payment",
+    "refund": "Give refund",
+    "cancel": "Cancel Sale Order",
+    "reverse": "Reverse",
+    "reverseLabel": "Reverse {number}",
+    "amountLabel": "Amount",
+    "noteLabel": "Note (optional)",
+    "reasonLabel": "Reason",
+    "save": "Save",
+    "close": "Close",
+    "paymentTitle": "Take a payment",
+    "refundTitle": "Give money back",
+    "refundHint": "Up to {amount} can be refunded.",
+    "cancelTitle": "Cancel this Sale Order",
+    "cancelHint": "The Sale Order stays on record as cancelled. Give back any advance with \"Give refund\".",
+    "confirmCancel": "Cancel Sale Order",
+    "reverseTitle": "Reverse {number}",
+    "reverseHint": "Use this only for a payment or refund entered by mistake. The entry stays on record, with a reversal next to it.",
+    "moreThanBalance": "That's more than the balance.",
+    "moreThanPaid": "That's more than the customer has paid."
   },
   "newPo": {
     "back": "Back to factory orders",
@@ -548,7 +581,11 @@
     "PasswordRequiresUpper": "Password needs a capital letter",
     "PasswordRequiresNonAlphanumeric": "Password needs a symbol",
     "invalid": "Not valid",
-    "unknownItem": "Not one of this category's items."
+    "unknownItem": "Not one of this category's items.",
+    "orderCancelled": "This Sale Order is cancelled.",
+    "cannotCancel": "This Sale Order can't be cancelled (it is delivered, closed or already cancelled).",
+    "alreadyReversed": "That entry has already been reversed.",
+    "reverseRefundFirst": "Reverse the refund first: this money was already given back."
   },
   "designEditor": {
     "newTitle": "New design",
@@ -701,5 +738,11 @@
     "agreedPriceTypeHint": "Type the price per piece agreed with the customer.",
     "total": "Total",
     "add": "Add to Sale Order"
+  },
+  "paymentMethod": {
+    "label": "Payment method",
+    "cash": "Cash",
+    "bank": "Bank transfer",
+    "card": "Card"
   }
 }

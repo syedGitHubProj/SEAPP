@@ -1,7 +1,14 @@
-import { expect, test } from "@playwright/test";
-import { devPassword, randomPhone, signInByForm, staff, stateFile, tinyPng, unique } from "./helpers";
+import { expect, test, type Page } from "@playwright/test";
+import { devPassword, inDays, randomPhone, signInByForm, staff, stateFile, tinyPng, unique } from "./helpers";
 
 // Most tests run signed in as the salesman (see playwright.config.ts); others switch role below.
+
+/** Types the same agreed price for every chosen item on a design (after the page has loaded). */
+async function fillItemPrices(page: Page, price: string) {
+  const boxes = page.getByLabel(/^Agreed price for /);
+  await expect(boxes.first()).toBeVisible();
+  for (const box of await boxes.all()) await box.fill(price);
+}
 
 test.describe("signing in", () => {
   test.use({ storageState: { cookies: [], origins: [] } });
@@ -26,11 +33,11 @@ test.describe("signing in", () => {
   });
 });
 
-test("salesman creates a Sale Order, then a linked factory order", async ({ page }) => {
+test("salesman takes a Sale Order with an agreed price per item and an advance, then the balance", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: /Bilal/ })).toBeVisible();
 
-  // Sale Order: design and options. A salesman sees no catalogue prices and types the agreed price.
+  // Sale Order: design and items. A salesman sees no catalogue prices and types a price per piece for each item.
   await page.goto("/catalog");
   await page.getByRole("link", { name: "Select Royal Sofa Set" }).click();
   await expect(page.getByRole("heading", { name: "Royal Sofa Set" })).toBeVisible();
@@ -41,18 +48,22 @@ test("salesman creates a Sale Order, then a linked factory order", async ({ page
   await page.getByRole("button", { name: "More: Side table" }).click();
   await expect(page.getByLabel("How many: Side table")).toHaveText("2");
   await expect(page.getByText("6 items chosen")).toBeVisible();
-  // No catalogue price and no option prices; only the total of the typed agreed price shows.
   await expect(page.getByText("Catalogue price")).toHaveCount(0);
   await expect(page.getByText("Rs.")).toHaveText(["Rs. 0"]);
-  const agreed = page.getByLabel(/Agreed selling price/);
-  await expect(agreed).toHaveValue("");
+  const prices = page.getByLabel(/^Agreed price for /);
+  await expect(prices).toHaveCount(5);
+  await expect(prices.first()).toHaveValue("");
   const add = page.getByRole("button", { name: "Add to Sale Order" });
-  await expect(add).toBeDisabled();
-  await agreed.fill("220000");
+  for (const box of await prices.all()) {
+    await expect(add).toBeDisabled();
+    await box.fill("20000");
+  }
+  await expect(page.getByText("Rs. 120,000")).toBeVisible(); // 6 pieces × 20,000
   await expect(page.getByText("Discount from catalogue")).toHaveCount(0);
   await add.click();
 
   await expect(page).toHaveURL(/\/orders\/new$/);
+  await expect(page.getByText("Side table ×2").first()).toBeVisible();
   const next = page.getByRole("button", { name: "Save & receive advance" });
   await expect(next).toBeDisabled();
   // Part of the number finds nobody; the full number, typed any way, finds the customer.
@@ -64,42 +75,108 @@ test("salesman creates a Sale Order, then a linked factory order", async ({ page
   await page.getByRole("button", { name: "Find" }).click();
   await page.getByRole("list", { name: "Customer with this number" }).getByRole("button", { name: /Mr\. Imran Khan/ }).click();
   await expect(page.getByRole("button", { name: "Change" })).toBeVisible();
-  await page.getByLabel(/Expected delivery/).fill("2026-12-20");
+  await page.getByLabel(/Expected delivery/).fill(inDays(21));
   await next.click();
 
-  await expect(page.getByRole("heading", { name: "Receive advance" })).toBeVisible();
-  await page.getByLabel(/Advance amount/).fill("80000");
-  await expect(page.getByText("Rs. 140,000")).toBeVisible();
-  await page.getByRole("button", { name: "Record payment" }).click();
+  await expect(page.getByRole("heading", { name: "Save Sale Order" })).toBeVisible();
+  await page.getByLabel(/Advance amount/).fill("80,000");
+  await expect(page.locator("dl").getByText("Rs. 40,000")).toBeVisible(); // balance
+  await page.getByRole("button", { name: "Card" }).click();
+  await page.getByRole("button", { name: "Save and record advance" }).click();
 
   await expect(page.getByRole("heading", { name: "Sale Order created successfully!" })).toBeVisible();
-  await expect(page.getByText("SO-000145")).toBeVisible();
+  const number = (await page.getByText(/^SO-\d{6}$/).textContent())!;
+  await expect(page.getByRole("link", { name: "Create factory order" })).toHaveCount(0);
 
-  // Factory order against that Sale Order, using a factory from the database.
-  await page.getByRole("link", { name: "Create factory order" }).click();
-  await expect(page.getByRole("combobox", { name: /For Sale Order/ })).toHaveValue("SO-000145");
-  await page.getByLabel(/Factory cost per piece for Royal Sofa Set/).fill("140000");
-  await page.getByRole("combobox", { name: /^Factory/ }).selectOption("Chiniot Royal Works");
-  await page.getByLabel(/Expected completion/).fill("2026-12-10");
-  await expect(page.getByText("Rs. 80,000").first()).toBeVisible(); // margin on these items
-  await page.getByRole("button", { name: "Create factory order" }).click();
+  // The Sale Order is saved: items grouped under the design, the advance listed, no catalogue prices.
+  await page.getByRole("link", { name: "View Sale Order" }).click();
+  await expect(page.getByRole("heading", { name: `Sale Order ${number}` })).toBeVisible();
+  const items = page.getByRole("region", { name: "Items sold" });
+  await expect(items.getByRole("heading", { name: "Royal Sofa Set" })).toBeVisible();
+  await expect(items.getByText("Side table")).toBeVisible();
+  const payments = page.getByRole("region", { name: "Payments" });
+  await expect(payments.getByText(/RC-\d{6} · Payment/)).toBeVisible();
+  await expect(payments.getByText(/Card · Bilal \(Salesman\)/)).toBeVisible();
+  await expect(page.getByText("Part paid").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Give refund" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Cancel Sale Order" })).toHaveCount(0);
 
-  await expect(page.getByRole("heading", { name: "Sale Order SO-000145" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "PO-000037" }).filter({ visible: true })).toBeVisible();
-  await expect(page.getByText("Factory ordered").filter({ visible: true }).first()).toBeVisible();
+  // The balance is taken later; more than the balance is refused.
+  await page.getByRole("button", { name: "Take payment" }).click();
+  const form = page.getByRole("region", { name: "Take a payment" });
+  await form.getByLabel(/^Amount/).fill("40001");
+  await expect(form.getByText("That's more than the balance.")).toBeVisible();
+  await form.getByLabel(/^Amount/).fill("40000");
+  await form.getByRole("button", { name: "Bank transfer" }).click();
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Paid", { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Take payment" })).toHaveCount(0);
+
+  await page.goto("/orders");
+  await expect(page.getByRole("heading", { name: "My Sale Orders" })).toBeVisible();
+  await expect(page.getByRole("link", { name: number }).filter({ visible: true })).toBeVisible();
 });
 
 test.describe("as manager, a Sale Order", () => {
   test.use({ storageState: stateFile("manager") });
-  test("can be split across factories", async ({ page }) => {
-  await page.goto("/factory-orders/new?so=SO-000144");
-  await expect(page.getByRole("combobox", { name: /For Sale Order/ })).toHaveValue("SO-000144");
-  await page.getByLabel(/Factory cost per piece for Luxury Bedroom Set/).fill("150000");
-  await page.getByRole("combobox", { name: /^Factory/ }).selectOption("Gujrat Furniture House");
-  await page.getByLabel(/Expected completion/).fill("2026-12-15");
-  await page.getByRole("button", { name: "Create factory order" }).click();
-  await expect(page.getByRole("heading", { name: "Sale Order SO-000144" })).toBeVisible();
-  await expect(page.getByText("Rs. 90,000").filter({ visible: true }).first()).toBeVisible(); // 240,000 - 150,000
+
+  test("is cancelled with a reason, its advance refunded, and a mistaken payment reversed", async ({ page }) => {
+    // A salesman's order, placed through the API.
+    const design = await (await page.request.get("/api/catalog/designs/LV-402")).json();
+    const customer = await (await page.request.post("/api/customers", { data: { name: unique("Cancel test"), phone: randomPhone() } })).json();
+    const created = await page.request.post("/api/sale-orders", {
+      data: {
+        customerId: customer.id,
+        deliveryDate: inDays(30),
+        lines: [{ group: 1, designId: design.id, designItemId: design.items[0].id, quantity: 1, agreedUnitPrice: 40000 }],
+        advance: { method: "cash", amount: 15000 },
+      },
+    });
+    expect(created.ok()).toBeTruthy();
+    const { number } = await created.json();
+
+    await page.goto(`/orders/view?number=${number}`);
+    await expect(page.getByRole("heading", { name: `Sale Order ${number}` })).toBeVisible();
+
+    // A second payment typed by mistake is reversed: it stays on record, marked "Reversed".
+    await page.getByRole("button", { name: "Take payment" }).click();
+    await page.getByRole("region", { name: "Take a payment" }).getByLabel(/^Amount/).fill("5000");
+    await page.getByRole("region", { name: "Take a payment" }).getByRole("button", { name: "Save" }).click();
+    const payments = page.getByRole("region", { name: "Payments" });
+    await expect(payments.getByText(/· Payment/)).toHaveCount(2);
+    await payments.getByRole("button", { name: /^Reverse RC-/ }).last().click();
+    const reverse = page.getByRole("region", { name: /^Reverse RC-/ });
+    await reverse.getByLabel(/^Reason/).fill("Typed twice");
+    await reverse.getByRole("button", { name: "Reverse" }).click();
+    await expect(payments.getByText("Reversed")).toBeVisible();
+    await expect(payments.getByText(/· Reversal/)).toBeVisible();
+
+    await page.getByRole("button", { name: "Cancel Sale Order" }).click();
+    const cancel = page.getByRole("region", { name: "Cancel this Sale Order" });
+    await expect(cancel.getByRole("button", { name: "Cancel Sale Order" })).toBeDisabled();
+    await cancel.getByLabel(/^Reason/).fill("Customer changed their mind");
+    await cancel.getByRole("button", { name: "Cancel Sale Order" }).click();
+    await expect(page.getByText("Cancelled: Customer changed their mind")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Take payment" })).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Give refund" }).click();
+    const refund = page.getByRole("region", { name: "Give money back" });
+    await refund.getByLabel(/^Amount/).fill("15000");
+    await expect(refund.getByRole("button", { name: "Save" })).toBeDisabled(); // a reason is needed
+    await refund.getByLabel(/^Reason/).fill("Advance returned in cash");
+    await refund.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("Refunded", { exact: true }).first()).toBeVisible();
+    await expect(payments.getByText(/· Refund/)).toBeVisible();
+  });
+
+  test("can be split across factories (sample factory orders until Phase 3b)", async ({ page }) => {
+    await page.goto("/factory-orders/new?so=SO-000144");
+    await expect(page.getByRole("combobox", { name: /For Sale Order/ })).toHaveValue("SO-000144");
+    await page.getByLabel(/Factory cost per piece for Luxury Bedroom Set/).fill("150000");
+    await page.getByRole("combobox", { name: /^Factory/ }).selectOption("Gujrat Furniture House");
+    await page.getByLabel(/Expected completion/).fill("2026-12-15");
+    await page.getByRole("button", { name: "Create factory order" }).click();
+    await expect(page.getByRole("heading", { name: "Factory orders", level: 1 })).toBeVisible();
   });
 });
 
@@ -107,25 +184,27 @@ test("a customer not found by phone is added during the Sale Order, and found ne
   const name = unique("Walk-in");
   const number = randomPhone();
   await page.goto("/catalog/LV-402");
-  await page.getByLabel(/Agreed selling price/).fill("42000");
+  await fillItemPrices(page, "42000");
   await page.getByRole("button", { name: "Add to Sale Order" }).click();
   await page.getByLabel(/Customer's phone number/).fill(number);
   await page.getByRole("button", { name: "Find" }).click();
   await page.getByRole("button", { name: "Add as new customer" }).click();
   await expect(page.getByLabel(/^Phone/)).toHaveValue(number);
   await page.getByLabel(/Customer name/).fill(name);
-  await page.getByLabel(/Expected delivery/).fill("2026-12-20");
+  await page.getByLabel(/Expected delivery/).fill(inDays(14));
   await page.getByRole("button", { name: "Save & receive advance" }).click();
 
-  await page.getByLabel(/Advance amount/).fill("999999");
+  await page.getByLabel(/Advance amount/).fill("999999999");
   await expect(page.getByText("can't be more than the Sale Order total")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Record payment" })).toBeDisabled();
-  await page.getByLabel(/Advance amount/).fill("10000");
-  await page.getByRole("button", { name: "Record payment" }).click();
+  await expect(page.getByRole("button", { name: "Save and record advance" })).toBeDisabled();
+  // No advance is required.
+  await page.getByLabel(/Advance amount/).fill("");
+  await page.getByRole("button", { name: "Save without advance" }).click();
   await expect(page.getByRole("heading", { name: "Sale Order created successfully!" })).toBeVisible();
+  await expect(page.getByText(name)).toBeVisible();
 
   await page.goto("/catalog/LV-402");
-  await page.getByLabel(/Agreed selling price/).fill("42000");
+  await fillItemPrices(page, "42000");
   await page.getByRole("button", { name: "Add to Sale Order" }).click();
   await page.getByLabel(/Customer's phone number/).fill(number.replace("-", " "));
   await page.getByRole("button", { name: "Find" }).click();
@@ -145,6 +224,17 @@ test("salesman adds an other item (a mirror) to the Sale Order without seeing it
   await expect(page).toHaveURL(/\/orders\/new$/);
   await expect(page.getByText("Mirror", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("Rs. 14,000").first()).toBeVisible();
+
+  // Saved as a Sale Order line of its own.
+  await page.getByLabel(/Customer's phone number/).fill("0321-4567890");
+  await page.getByRole("button", { name: "Find" }).click();
+  await page.getByRole("list", { name: "Customer with this number" }).getByRole("button", { name: /Mr\. Imran Khan/ }).click();
+  await page.getByLabel(/Expected delivery/).fill(inDays(7));
+  await page.getByRole("button", { name: "Save & receive advance" }).click();
+  await page.getByRole("button", { name: "Save without advance" }).click();
+  await page.getByRole("link", { name: "View Sale Order" }).click();
+  await expect(page.getByRole("region", { name: "Items sold" }).getByRole("heading", { name: "Mirror" })).toBeVisible();
+  await expect(page.getByText("Unpaid").first()).toBeVisible();
 });
 
 test("salesman has no customer list", async ({ page }) => {
@@ -205,6 +295,8 @@ test.describe("as manager", () => {
 
     await page.goto("/customers");
     await page.getByRole("searchbox", { name: "Search", exact: true }).fill(name);
+    // Wait until the search has narrowed the list to this one customer.
+    await expect(page.getByRole("button", { name: /^Switch off: / }).filter({ visible: true })).toHaveCount(1);
     page.once("dialog", (d) => void d.accept());
     await page.getByRole("button", { name: `Switch off: ${name}` }).filter({ visible: true }).click();
     await expect(page.getByText("No customers found.").filter({ visible: true })).toBeVisible();
@@ -314,7 +406,12 @@ test.describe("as manager", () => {
     await expect(page.getByRole("checkbox", { name: chair })).toBeChecked();
     await page.getByRole("checkbox", { name: cushion }).check();
     await page.getByRole("button", { name: `More: ${cushion}` }).click();
-    await expect(page.getByLabel(/Agreed selling price/)).toHaveValue("59000"); // 50,000 + 2 × 2,000 + 5,000 leather
+    // Catalogue price per piece; the leather charge is on the first item.
+    await expect(page.getByLabel(`Agreed price for ${chair}`)).toHaveValue("55000");
+    await expect(page.getByLabel(`Agreed price for ${cushion}`)).toHaveValue("2000");
+    await expect(page.getByText("Rs. 59,000").first()).toBeVisible(); // 55,000 + 2 × 2,000
+    await page.getByLabel(`Agreed price for ${chair}`).fill("50000");
+    await expect(page.getByText("Discount from catalogue: Rs. 5,000")).toBeVisible();
 
     // A salesman sees it with its photo, but no prices.
     const salesman = await browser.newContext({ storageState: stateFile("salesman") });
@@ -324,7 +421,7 @@ test.describe("as manager", () => {
     await expect(sp.getByRole("img", { name: `Test Chair ${code}` }).first()).toBeVisible();
     await expect(sp.getByRole("checkbox", { name: chair })).toBeChecked();
     await sp.getByRole("checkbox", { name: cushion }).check();
-    await expect(sp.getByLabel(/Agreed selling price/)).toHaveValue("");
+    await expect(sp.getByLabel(`Agreed price for ${cushion}`)).toHaveValue("");
     await expect(sp.getByText("Catalogue price")).toHaveCount(0);
     await expect(sp.getByText("Rs.")).toHaveText(["Rs. 0"]);
     await salesman.close();

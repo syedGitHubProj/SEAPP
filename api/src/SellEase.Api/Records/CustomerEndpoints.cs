@@ -43,7 +43,8 @@ public static class CustomerEndpoints
             if (!string.IsNullOrWhiteSpace(q))
             {
                 var text = $"%{q.Trim()}%";
-                var digits = Validator.DigitsOf(q);
+                // A search with letters is a name or number, not a phone: its digits don't search phones.
+                var digits = q.Any(char.IsLetter) ? "" : Validator.DigitsOf(q);
                 query = query.Where(c => EF.Functions.ILike(c.Name, text) || EF.Functions.ILike(c.Number, text)
                     || (digits.Length >= 3 && c.PhoneDigits.Contains(digits)));
             }

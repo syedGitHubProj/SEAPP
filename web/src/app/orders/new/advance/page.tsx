@@ -1,38 +1,22 @@
 "use client";
 
-import { Banknote, Building2, CreditCard } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { OrderSteps } from "@/components/OrderFlow";
+import { PaymentMethodPicker } from "@/components/PaymentMethodPicker";
 import { Button, Card, LinkButton, Money, PageHeader } from "@/components/ui";
-import { nextOrderSequence } from "@/data/sample";
-import { api, errorKey } from "@/lib/api";
-import type { CustomerDto } from "@/lib/api-types";
-import { balanceDue, formatOrderNumber } from "@/lib/orders";
-import {
-  draftItemOptions,
-  draftTotal,
-  placeOrder,
-  useDraft,
-  usePlacedSalesOrders,
-  type PaymentMethod,
-} from "@/lib/prototype-store";
-import { useSession } from "@/lib/session";
-
-const methods: { id: PaymentMethod; icon: typeof Banknote }[] = [
-  { id: "cash", icon: Banknote },
-  { id: "bank", icon: Building2 },
-  { id: "other", icon: CreditCard },
-];
+import { api, ApiError, errorKey } from "@/lib/api";
+import type { CustomerDto, PaymentMethod, SaleOrderDto } from "@/lib/api-types";
+import { parseAmount } from "@/lib/catalog";
+import { balanceDue } from "@/lib/orders";
+import { clearDraft, draftToOrderLines, draftTotal, updateDraft, useDraft } from "@/lib/prototype-store";
 
 export default function ReceiveAdvancePage() {
   const t = useTranslations("advance");
   const te = useTranslations("errors");
   const router = useRouter();
   const draft = useDraft();
-  const placed = usePlacedSalesOrders();
-  const { user } = useSession();
   const total = draftTotal(draft);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<unknown>(null);
@@ -41,9 +25,9 @@ export default function ReceiveAdvancePage() {
   const [method, setMethod] = useState<PaymentMethod>("cash");
   const [notes, setNotes] = useState("");
 
-  const orderNumber = formatOrderNumber(nextOrderSequence + placed.length);
-  const amount = Number(amountText.replace(/[^\d]/g, "")) || 0;
-  const valid = amount > 0 && amount <= total;
+  // No advance is required; a blank amount saves the order without one.
+  const amount = amountText.trim() === "" ? 0 : parseAmount(amountText);
+  const valid = amount !== null && amount >= 0 && amount <= total;
 
   if (draft.items.length === 0) {
     return (
@@ -57,47 +41,39 @@ export default function ReceiveAdvancePage() {
   const record = async () => {
     setSaving(true);
     setSaveError(null);
-    let customerName = draft.customerName ?? "";
     try {
-      // A customer typed in during the order is saved to the real customer list first.
+      // A customer typed in during the order is saved to the customer list first. The draft then
+      // points at them, so trying again after a problem doesn't add them twice.
+      let customerId = draft.customerId;
       if (draft.newCustomer) {
         const created = await api<CustomerDto>("/api/customers", { method: "POST", json: draft.newCustomer });
-        customerName = created.name;
+        customerId = created.id;
+        updateDraft({ customerId: created.id, customerName: created.name, newCustomer: null });
       }
+      // The API looks every item up in the catalogue again and keeps a snapshot on each line.
+      const order = await api<SaleOrderDto>("/api/sale-orders", {
+        method: "POST",
+        json: {
+          customerId,
+          deliveryDate: draft.deliveryDate,
+          lines: draftToOrderLines(draft),
+          advance: amount ? { method, amount, note: notes } : null,
+        },
+      });
+      clearDraft();
+      router.push(`/orders/new/done?number=${order.number}`);
     } catch (e) {
       setSaveError(e);
       setSaving(false);
-      return;
     }
-    // The Sale Order keeps a snapshot of each line: design, options and agreed price.
-    // Until Phase 3 it is kept in this browser only.
-    placeOrder({
-      number: orderNumber,
-      customer: customerName,
-      date: new Date().toISOString().slice(0, 10),
-      lines: draft.items.map((i, index) => {
-        const options = draftItemOptions(i);
-        return {
-          id: String(index + 1),
-          designCode: i.designCode,
-          description: options ? `${i.designName} — ${options}` : i.designName,
-          quantity: i.quantity,
-          listUnitPrice: i.listUnitPrice,
-          agreedUnitPrice: i.agreedUnitPrice,
-        };
-      }),
-      paid: amount,
-      status: "confirmed",
-      deliveryDate: draft.deliveryDate,
-      salesman: user?.fullName ?? "",
-    });
-    router.push("/orders/new/done");
   };
+
+  const fieldProblem = saveError instanceof ApiError && saveError.status === 400 ? Object.keys(saveError.fields) : [];
 
   return (
     <>
       <OrderSteps current={3} />
-      <PageHeader title={t("title")} subtitle={t("orderLabel", { number: orderNumber })} />
+      <PageHeader title={t("title")} subtitle={t("subtitle")} />
       <Card className="mx-auto max-w-lg p-4">
         <div className="flex justify-between text-sm">
           <span className="text-zinc-600">{t("orderTotal")}</span>
@@ -105,7 +81,7 @@ export default function ReceiveAdvancePage() {
         </div>
 
         <label className="mt-5 block text-sm">
-          <span className="mb-1 block font-semibold">{t("advanceAmount")} *</span>
+          <span className="mb-1 block font-semibold">{t("advanceAmount")}</span>
           <input
             inputMode="numeric"
             value={amountText}
@@ -113,51 +89,35 @@ export default function ReceiveAdvancePage() {
             placeholder="80,000"
             className="min-h-12 w-full rounded-xl border border-black/10 px-3 text-lg font-semibold tabular-nums"
           />
+          <span className="mt-1 block text-xs text-zinc-500">{t("advanceHint")}</span>
         </label>
-        {amount > total && <p className="mt-1 text-xs text-red-700">{t("tooMuch")}</p>}
+        {amount !== null && amount > total && <p className="mt-1 text-xs text-red-700">{t("tooMuch")}</p>}
+        {amount === null && <p className="mt-1 text-xs text-red-700">{te("invalidAmount")}</p>}
 
-        <fieldset className="mt-5">
-          <legend className="mb-2 text-sm font-semibold">{t("paymentMethod")}</legend>
-          <div className="grid grid-cols-3 gap-2">
-            {methods.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                aria-pressed={method === m.id}
-                onClick={() => setMethod(m.id)}
-                className={`flex min-h-20 flex-col items-center justify-center gap-1.5 rounded-xl border text-sm font-medium ${
-                  method === m.id ? "border-brand-700 bg-brand-50 text-brand-800 ring-1 ring-brand-700" : "border-black/10"
-                }`}
-              >
-                <m.icon className="size-5" />
-                {t(`methods.${m.id}`)}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-
-        <label className="mt-5 block text-sm">
-          <span className="mb-1 block font-semibold">{t("notes")}</span>
-          <textarea
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            rows={3}
-            className="w-full rounded-xl border border-black/10 p-3"
-          />
-        </label>
+        {amount !== null && amount > 0 && (
+          <>
+            <PaymentMethodPicker value={method} onChange={setMethod} />
+            <label className="mt-5 block text-sm">
+              <span className="mb-1 block font-semibold">{t("notes")}</span>
+              <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className="w-full rounded-xl border border-black/10 p-3" />
+            </label>
+          </>
+        )}
 
         <dl className="mt-5 space-y-1 border-t border-black/5 pt-3 text-sm">
-          <div className="flex justify-between"><dt className="text-zinc-600">{t("advanceReceived")}</dt><dd><Money amount={amount} /></dd></div>
-          <div className="flex justify-between font-semibold"><dt>{t("balance")}</dt><dd><Money amount={balanceDue(total, amount)} /></dd></div>
+          <div className="flex justify-between"><dt className="text-zinc-600">{t("advanceReceived")}</dt><dd><Money amount={amount ?? 0} /></dd></div>
+          <div className="flex justify-between font-semibold"><dt>{t("balance")}</dt><dd><Money amount={balanceDue(total, amount ?? 0)} /></dd></div>
         </dl>
 
         {saveError !== null && (
-          <p role="alert" className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">
-            {te(errorKey(saveError))}
-          </p>
+          <div role="alert" className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">
+            <p>{te(errorKey(saveError))}</p>
+            {fieldProblem.some((f) => f.startsWith("lines")) && <p className="mt-1">{t("itemsChanged")}</p>}
+            {fieldProblem.includes("deliveryDate") && <p className="mt-1">{t("dateInPast")}</p>}
+          </div>
         )}
         <Button className="mt-5 w-full" disabled={!valid || saving} onClick={() => void record()}>
-          {saving && draft.newCustomer ? t("savingCustomer") : t("recordPayment")}
+          {saving ? t("saving") : amount ? t("saveWithAdvance") : t("saveWithoutAdvance")}
         </Button>
       </Card>
     </>

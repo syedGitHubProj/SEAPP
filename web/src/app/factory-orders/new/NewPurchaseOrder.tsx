@@ -14,7 +14,7 @@ import {
   createPurchaseOrder,
   useCreatedPurchaseOrders,
   usePurchaseOrders,
-  useSalesOrders,
+  useSampleSalesOrders,
 } from "@/lib/prototype-store";
 import { linesAwaitingPurchase, soLineTotal } from "@/lib/purchasing";
 
@@ -23,7 +23,7 @@ const inputClass = "min-h-11 w-full rounded-xl border border-black/10 bg-white p
 export function NewPurchaseOrder() {
   const t = useTranslations("newPo");
   const router = useRouter();
-  const salesOrders = useSalesOrders();
+  const salesOrders = useSampleSalesOrders();
   const purchaseOrders = usePurchaseOrders();
   const created = useCreatedPurchaseOrders();
   const params = useSearchParams();
@@ -67,7 +67,7 @@ export function NewPurchaseOrder() {
         unitCost: costOf(l.id),
       })),
     });
-    router.push(`/orders/view?number=${so.number}`);
+    router.push("/factory-orders");
   };
 
   return (

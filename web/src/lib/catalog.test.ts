@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { artFor, catalogPrice, defaultQuantities, parseAmount } from "./catalog";
+import { artFor, catalogPrice, defaultQuantities, itemListPrices, parseAmount } from "./catalog";
 
 const item = (id: string, name: string, price: number | null, isDefault: boolean) => ({ id, categoryItemId: id, name, price, isDefault, isActive: true });
 
@@ -24,9 +24,15 @@ describe("catalogue price", () => {
     expect(catalogPrice(shandar, { materialId: "m1", quantities: defaultQuantities(shandar) })).toBe(245_000);
   });
 
-  it("adds each item's price times its quantity, and the material charge once", () => {
+  it("adds each item's price times its quantity, and the material charge on the first item", () => {
     const quantities = { bedQueen: 1, sideTable: 2 };
     expect(catalogPrice(shandar, { materialId: "m2", quantities })).toBe(100_000 + 30_000 + 20_000);
+    expect(itemListPrices(shandar, { materialId: "m2", quantities })).toEqual({ bedQueen: 120_000, sideTable: 15_000 });
+  });
+
+  it("gives no per-item prices when prices are hidden", () => {
+    const hidden = { materials: [], items: [item("a", "Bed king", null, true)] };
+    expect(itemListPrices(hidden, { materialId: null, quantities: { a: 1 } })).toBeNull();
   });
 
   it("is zero when nothing is chosen", () => {

@@ -9,6 +9,7 @@ using SellEase.Api.Common;
 using SellEase.Api.Data;
 using SellEase.Api.Photos;
 using SellEase.Api.Records;
+using SellEase.Api.Sales;
 using SellEase.Api.Domain;
 using SellEase.Api.Setup;
 
@@ -105,6 +106,7 @@ app.MapCustomerEndpoints();
 app.MapFactoryEndpoints();
 app.MapCatalogEndpoints();
 app.MapPhotoEndpoints();
+app.MapSaleOrderEndpoints();
 
 app.Run();
 

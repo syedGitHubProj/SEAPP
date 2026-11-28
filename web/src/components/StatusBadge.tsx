@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import type { DeliveryStatus, FulfilmentStatus, PurchaseOrderStatus } from "@/data/sample";
-import type { PaymentStatus } from "@/lib/orders";
+import type { SalePaymentStatus } from "@/lib/api-types";
 import { Badge, type Tone } from "./ui";
 
 const orderTones: Record<FulfilmentStatus, Tone> = {
@@ -22,9 +22,9 @@ export function OrderStatusBadge({ status }: { status: FulfilmentStatus }) {
   return <Badge tone={orderTones[status]}>{t(status)}</Badge>;
 }
 
-const paymentTones: Record<PaymentStatus, Tone> = { unpaid: "red", partial: "amber", paid: "green" };
+const paymentTones: Record<SalePaymentStatus, Tone> = { unpaid: "red", partial: "amber", paid: "green", refunded: "gray" };
 
-export function PaymentStatusBadge({ status }: { status: PaymentStatus }) {
+export function PaymentStatusBadge({ status }: { status: SalePaymentStatus }) {
   const t = useTranslations("paymentStatus");
   return <Badge tone={paymentTones[status]}>{t(status)}</Badge>;
 }

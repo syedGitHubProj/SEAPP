@@ -42,6 +42,7 @@ public static partial class AdminEndpoints
             {
                 nameof(Design) => [nameof(Design), nameof(DesignMaterial), nameof(DesignColor), nameof(DesignItem), nameof(DesignAccessory), nameof(DesignPhoto)],
                 nameof(Category) => [nameof(Category), nameof(CategoryItem)],
+                nameof(SaleOrder) => [nameof(SaleOrder), nameof(SaleOrderLine), nameof(SalePayment)],
                 _ => [entityType],
             };
             query = query.Where(a => types.Contains(a.EntityType));
@@ -86,6 +87,17 @@ public static partial class AdminEndpoints
         ids = IdsOf(nameof(OtherItem));
         foreach (var i in await db.OtherItems.Where(i => ids.Contains(i.Id)).Select(i => new { i.Id, i.Name }).ToListAsync())
             Add(nameof(OtherItem), i.Id, i.Name);
+
+        // A Sale Order's lines and payments are named after the order: "SO-000145 · Bed king".
+        ids = IdsOf(nameof(SaleOrderLine));
+        var saleLines = await db.SaleOrderLines.Where(l => ids.Contains(l.Id)).Select(l => new { l.Id, l.SaleOrderId, l.ItemName }).ToListAsync();
+        ids = IdsOf(nameof(SalePayment));
+        var salePayments = await db.SalePayments.Where(p => ids.Contains(p.Id)).Select(p => new { p.Id, p.SaleOrderId, p.Number }).ToListAsync();
+        var orderIds = IdsOf(nameof(SaleOrder)).Concat(saleLines.Select(l => l.SaleOrderId)).Concat(salePayments.Select(p => p.SaleOrderId)).Distinct().ToArray();
+        var orderNumbers = await db.SaleOrders.Where(o => orderIds.Contains(o.Id)).ToDictionaryAsync(o => o.Id, o => o.Number);
+        foreach (var (id, orderNumber) in orderNumbers) Add(nameof(SaleOrder), id, orderNumber);
+        foreach (var l in saleLines) Add(nameof(SaleOrderLine), l.Id, $"{orderNumbers.GetValueOrDefault(l.SaleOrderId, "?")} · {l.ItemName}");
+        foreach (var p in salePayments) Add(nameof(SalePayment), p.Id, $"{orderNumbers.GetValueOrDefault(p.SaleOrderId, "?")} · {p.Number}");
 
         ids = IdsOf(nameof(AppUser));
         foreach (var u in await db.Users.Where(u => ids.Contains(u.Id)).Select(u => new { u.Id, u.FullName, u.UserName }).ToListAsync())

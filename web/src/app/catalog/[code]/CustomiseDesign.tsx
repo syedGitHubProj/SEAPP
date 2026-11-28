@@ -10,7 +10,7 @@ import { OrderSteps } from "@/components/OrderFlow";
 import { Button, Card, LinkButton, LoadState, Money } from "@/components/ui";
 import { ApiError, errorKey, useApiQuery } from "@/lib/api";
 import type { CategoryDto, DesignDto } from "@/lib/api-types";
-import { artFor, catalogPrice, defaultQuantities } from "@/lib/catalog";
+import { artFor, defaultQuantities, itemListPrices } from "@/lib/catalog";
 import { addDraftItem } from "@/lib/prototype-store";
 import { useCan } from "@/lib/session";
 
@@ -48,15 +48,21 @@ function Customiser({ design, categoryName }: { design: DesignDto; categoryName:
   const [colorId, setColorId] = useState<string | null>(design.colors[0]?.id ?? null);
   // How many of each item; the design's default items start at 1.
   const [quantities, setQuantities] = useState<Record<string, number>>(() => defaultQuantities(design));
-  // null = follow the catalogue price; a string = the agreed price typed in.
-  const [agreedText, setAgreedText] = useState<string | null>(null);
+  // The agreed price per piece typed for each item; an item not in here follows its catalogue price.
+  const [agreedTexts, setAgreedTexts] = useState<Record<string, string>>({});
 
   const chosen = items.filter((i) => (quantities[i.id] ?? 0) > 0);
-  // Null when prices are hidden (Salesman): then the agreed price must be typed in.
-  const listPrice = catalogPrice(design, { materialId, quantities });
-  const typed = agreedText === null ? null : Number(agreedText.replace(/[^\d]/g, "")) || 0;
-  const agreed = typed ?? listPrice ?? 0;
-  const discount = listPrice === null ? 0 : Math.max(0, listPrice - agreed);
+  // Null when prices are hidden (Salesman): then each agreed price must be typed in.
+  const listPrices = itemListPrices(design, { materialId, quantities });
+  const agreedOf = (id: string) => {
+    const typed = agreedTexts[id];
+    if (typed !== undefined) return Number(typed.replace(/[^\d]/g, "")) || 0;
+    return listPrices?.[id] ?? 0;
+  };
+  const listTotal = listPrices === null ? null : chosen.reduce((sum, i) => sum + listPrices[i.id] * quantities[i.id], 0);
+  const total = chosen.reduce((sum, i) => sum + agreedOf(i.id) * quantities[i.id], 0);
+  const discount = listTotal === null ? 0 : Math.max(0, listTotal - total);
+  const allPriced = chosen.length > 0 && chosen.every((i) => agreedOf(i.id) > 0);
 
   const setQuantity = (id: string, n: number) => setQuantities((q) => ({ ...q, [id]: Math.max(0, n) }));
 
@@ -66,17 +72,23 @@ function Customiser({ design, categoryName }: { design: DesignDto; categoryName:
     // Snapshot of the design, choices and prices as they are right now.
     addDraftItem({
       designId: design.id,
+      otherItemId: null,
       designCode: design.code,
       designName: design.name,
       art,
       photoUrl: design.photos[0]?.url ?? null,
+      materialId: material?.id ?? null,
       materialName: material?.name ?? null,
+      colorId: color?.id ?? null,
       colorName: color?.name ?? null,
       colorHex: color?.hex ?? null,
-      items: chosen.map((i) => ({ name: i.name, quantity: quantities[i.id], price: i.price })),
-      quantity: 1,
-      listUnitPrice: listPrice,
-      agreedUnitPrice: agreed,
+      lines: chosen.map((i) => ({
+        designItemId: i.id,
+        name: i.name,
+        quantity: quantities[i.id],
+        listUnitPrice: listPrices?.[i.id] ?? null,
+        agreedUnitPrice: agreedOf(i.id),
+      })),
     });
     router.push("/orders/new");
   };
@@ -141,7 +153,7 @@ function Customiser({ design, categoryName }: { design: DesignDto; categoryName:
                         </span>
                       </label>
                       {n > 0 && (
-                        <span className="flex items-center gap-1.5">
+                        <span className="flex shrink-0 items-center gap-1.5">
                           <button type="button" aria-label={t("less", { name: i.name })} onClick={() => setQuantity(i.id, n - 1)} className="flex size-9 items-center justify-center rounded-lg border border-black/10">
                             <Minus className="size-4" />
                           </button>
@@ -152,6 +164,18 @@ function Customiser({ design, categoryName }: { design: DesignDto; categoryName:
                             <Plus className="size-4" />
                           </button>
                         </span>
+                      )}
+                      {n > 0 && (
+                        <label className="flex w-full items-center justify-between gap-3 pb-1 text-xs">
+                          <span className="text-zinc-600">{t("pricePerPiece")}{listPrices === null && " *"}</span>
+                          <input
+                            inputMode="numeric"
+                            aria-label={t("agreedPriceFor", { name: i.name })}
+                            value={agreedTexts[i.id] ?? (listPrices === null ? "" : String(listPrices[i.id]))}
+                            onChange={(e) => setAgreedTexts((a) => ({ ...a, [i.id]: e.target.value }))}
+                            className="min-h-10 w-32 rounded-lg border border-black/10 px-2 text-end text-sm font-semibold tabular-nums"
+                          />
+                        </label>
                       )}
                     </li>
                   );
@@ -203,25 +227,16 @@ function Customiser({ design, categoryName }: { design: DesignDto; categoryName:
             </fieldset>}
           </div>
 
-          <div className="mt-6 space-y-3 border-t border-black/5 pt-4">
-            {listPrice !== null && (
-              <div className="flex justify-between text-sm">
+          <div className="mt-6 space-y-2 border-t border-black/5 pt-4 text-sm">
+            <p className="text-xs text-zinc-500">{t(listPrices === null ? "agreedPriceTypeHint" : "agreedPriceHint")}</p>
+            {listTotal !== null && (
+              <div className="flex justify-between">
                 <span className="text-zinc-600">{t("catalogPrice")}</span>
-                <Money amount={listPrice} />
+                <Money amount={listTotal} />
               </div>
             )}
-            <label className="block text-sm">
-              <span className="mb-1 block font-semibold">{t("agreedPrice")}{listPrice === null && " *"}</span>
-              <input
-                inputMode="numeric"
-                value={agreedText ?? (listPrice === null ? "" : String(listPrice))}
-                onChange={(e) => setAgreedText(e.target.value)}
-                className="min-h-11 w-full rounded-xl border border-black/10 px-3 font-semibold tabular-nums"
-              />
-              <span className="mt-1 block text-xs text-zinc-500">{t(listPrice === null ? "agreedPriceTypeHint" : "agreedPriceHint")}</span>
-            </label>
             {discount > 0 && (
-              <p className="text-sm text-amber-800">
+              <p className="text-amber-800">
                 {t("discount")}: <Money amount={discount} />
               </p>
             )}
@@ -230,9 +245,9 @@ function Customiser({ design, categoryName }: { design: DesignDto; categoryName:
           <div className="mt-4 flex items-center justify-between gap-3 border-t border-black/5 pt-4">
             <div>
               <div className="text-xs text-zinc-500">{t("itemsChosen", { count: chosen.reduce((s, i) => s + quantities[i.id], 0) })}</div>
-              <Money amount={agreed} className="text-lg font-semibold text-brand-900" />
+              <Money amount={total} className="text-lg font-semibold text-brand-900" />
             </div>
-            <Button onClick={addToOrder} disabled={agreed <= 0 || chosen.length === 0}>{t("addToOrder")}</Button>
+            <Button onClick={addToOrder} disabled={!allPriced}>{t("addToOrder")}</Button>
           </div>
         </Card>
       </div>

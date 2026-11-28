@@ -44,18 +44,18 @@ function SellForm({ item }: { item: OtherItemDto }) {
 
   const add = () => {
     addDraftItem({
-      designId: item.id,
+      designId: null,
+      otherItemId: item.id,
       designCode: "",
       designName: item.name,
       art: "living",
       photoUrl: null,
+      materialId: null,
       materialName: null,
+      colorId: null,
       colorName: null,
       colorHex: null,
-      items: [],
-      quantity,
-      listUnitPrice: item.price,
-      agreedUnitPrice: agreed,
+      lines: [{ designItemId: null, name: item.name, quantity, listUnitPrice: item.price, agreedUnitPrice: agreed }],
     });
     router.push("/orders/new");
   };

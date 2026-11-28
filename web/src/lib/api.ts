@@ -82,9 +82,12 @@ export function useApiQuery<T>(path: string | null) {
  * The message key (in the "errors" section of messages/en.json) for an API error.
  * Field errors are shown by the form; this is the one-line summary.
  */
+/** API answers that have their own message (in "errors" in messages/en.json). */
+const passThrough = new Set(["duplicate", "changedByOthers", "orderCancelled", "cannotCancel", "alreadyReversed", "reverseRefundFirst"]);
+
 export function errorKey(e: unknown): string {
   if (!(e instanceof ApiError)) return "network";
-  if (e.code === "duplicate" || e.code === "changedByOthers") return e.code;
+  if (e.code !== null && passThrough.has(e.code)) return e.code;
   if (e.status === 400) return "checkFields";
   if (e.status === 403) return "notAllowed";
   if (e.status === 404) return "notFound";

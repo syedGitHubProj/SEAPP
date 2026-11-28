@@ -33,11 +33,11 @@ import {
 } from "@/data/sample";
 import { closingCash, profitAndLoss } from "@/lib/finance";
 import { useApiQuery } from "@/lib/api";
-import type { CategoryDto, DesignDto } from "@/lib/api-types";
+import type { CategoryDto, DesignDto, SaleOrderSummaryDto } from "@/lib/api-types";
 import { artFor } from "@/lib/catalog";
-import { usePurchaseOrders, useSalesOrders } from "@/lib/prototype-store";
+import { usePurchaseOrders } from "@/lib/prototype-store";
 import { useMoney, useRole, useSession } from "@/lib/session";
-import { linkedSalesOrders, purchaseOrderTotal, salesOrderTotal } from "@/lib/purchasing";
+import { linkedSalesOrders, purchaseOrderTotal } from "@/lib/purchasing";
 
 function ActionTile({ href, icon, title, hint, tone }: { href: string; icon: ReactNode; title: string; hint?: string; tone: string }) {
   return (
@@ -57,8 +57,8 @@ function SalesmanHome() {
   const { user } = useSession();
   const featured = (useApiQuery<DesignDto[]>("/api/catalog/designs").data ?? []).slice(0, 6);
   const categoryName = new Map((useApiQuery<CategoryDto[]>("/api/catalog/categories").data ?? []).map((c) => [c.id, c.name]));
-  // Sale Orders are still sample data until Phase 3, so show the most recent ones.
-  const myOrders = useSalesOrders().slice(0, 3);
+  // The API sends a Salesman only their own Sale Orders, newest first.
+  const myOrders = useApiQuery<SaleOrderSummaryDto[]>("/api/sale-orders?take=3").data ?? [];
   const firstName = (user?.fullName ?? "").split(" ")[0];
   return (
     <>
@@ -90,17 +90,18 @@ function SalesmanHome() {
       <section className="mt-6">
         <h2 className="mb-3 font-semibold text-brand-900">{t("salesman.recentOrders")}</h2>
         <Card className="divide-y divide-black/5">
+          {myOrders.length === 0 && <p className="p-4 text-sm text-zinc-600">{t("salesman.noOrders")}</p>}
           {myOrders.map((o) => (
-            <div key={o.number} className="flex items-center justify-between gap-3 p-4">
+            <Link key={o.id} href={`/orders/view?number=${o.number}`} className="flex items-center justify-between gap-3 p-4 hover:bg-brand-50/50">
               <div className="min-w-0">
-                <div className="font-medium">{o.customer}</div>
-                <div className="truncate text-sm text-zinc-500">{o.number} · {o.lines.map((l) => l.description.split(" — ")[0]).join(", ")}</div>
+                <div className="font-medium">{o.customerName}</div>
+                <div className="truncate text-sm text-zinc-500">{o.number} · {o.items}</div>
               </div>
               <div className="text-end">
                 <OrderStatusBadge status={o.status} />
-                <div className="mt-1 text-xs text-zinc-500">{t("balance")}: <Money amount={salesOrderTotal(o.lines) - o.paid} /></div>
+                <div className="mt-1 text-xs text-zinc-500">{t("balance")}: <Money amount={o.balance} /></div>
               </div>
-            </div>
+            </Link>
           ))}
         </Card>
       </section>

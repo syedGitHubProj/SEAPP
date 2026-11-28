@@ -18,6 +18,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<Design> Designs => Set<Design>();
     public DbSet<CategoryItem> CategoryItems => Set<CategoryItem>();
     public DbSet<OtherItem> OtherItems => Set<OtherItem>();
+    public DbSet<SaleOrder> SaleOrders => Set<SaleOrder>();
+    public DbSet<SaleOrderLine> SaleOrderLines => Set<SaleOrderLine>();
+    public DbSet<SalePayment> SalePayments => Set<SalePayment>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configuration)
     {
@@ -137,6 +140,46 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.ToTable("DesignPhotos");
             e.Property(x => x.StorageKey).HasMaxLength(300);
             e.Property(x => x.ContentType).HasMaxLength(50);
+        });
+
+        b.Entity<SaleOrder>(e =>
+        {
+            e.Property(x => x.Number).HasMaxLength(20);
+            e.Property(x => x.Note).HasMaxLength(1000);
+            e.Property(x => x.CancelReason).HasMaxLength(500);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(30);
+            e.HasIndex(x => x.Number).IsUnique();
+            e.HasIndex(x => x.SalesmanId);
+            e.HasIndex(x => x.OrderDate);
+            e.HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Customer>().WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.SalesmanId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(x => x.Lines).WithOne().HasForeignKey(x => x.SaleOrderId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(x => x.Payments).WithOne().HasForeignKey(x => x.SaleOrderId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<SaleOrderLine>(e =>
+        {
+            e.Property(x => x.DesignCode).HasMaxLength(20);
+            e.Property(x => x.DesignName).HasMaxLength(200);
+            e.Property(x => x.ItemName).HasMaxLength(200);
+            e.Property(x => x.MaterialName).HasMaxLength(100);
+            e.Property(x => x.ColorName).HasMaxLength(100);
+            e.Property(x => x.ColorHex).HasMaxLength(7);
+            e.HasIndex(x => new { x.SaleOrderId, x.LineNo }).IsUnique();
+        });
+
+        b.Entity<SalePayment>(e =>
+        {
+            e.Property(x => x.Number).HasMaxLength(20);
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Method).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(x => x.Number).IsUnique();
+            e.HasIndex(x => x.At);
+            // An entry can be reversed only once.
+            e.HasIndex(x => x.ReversesPaymentId).IsUnique().HasFilter("\"ReversesPaymentId\" IS NOT NULL");
+            e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.TakenById).OnDelete(DeleteBehavior.Restrict);
         });
 
         b.Entity<AuditEntry>(e =>

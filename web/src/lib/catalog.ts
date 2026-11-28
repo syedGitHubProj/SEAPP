@@ -12,15 +12,22 @@ export function defaultQuantities(design: Pick<DesignDto, "items">): Record<stri
 }
 
 /**
- * Catalogue price of the chosen set: each chosen item's price × its quantity, plus the material's
- * extra charge (once). Null when the person may not see prices (the API leaves them out for a Salesman).
+ * Catalogue price per piece of each chosen item (item id → price). The material's extra charge is
+ * added to the first chosen item, the same rule the API uses. Null when the person may not see
+ * prices (the API leaves them out for a Salesman).
  */
-export function catalogPrice(design: Pick<DesignDto, "materials" | "items">, choice: DesignChoice): number | null {
-  const chosen = design.items.filter((i) => (choice.quantities[i.id] ?? 0) > 0);
+export function itemListPrices(design: Pick<DesignDto, "materials" | "items">, choice: DesignChoice): Record<string, number> | null {
   if (design.items.some((i) => i.price === null)) return null;
-  const items = chosen.reduce((sum, i) => sum + (i.price ?? 0) * choice.quantities[i.id], 0);
+  const chosen = design.items.filter((i) => (choice.quantities[i.id] ?? 0) > 0);
   const surcharge = design.materials.find((m) => m.id === choice.materialId)?.surcharge ?? 0;
-  return chosen.length === 0 ? 0 : items + surcharge;
+  return Object.fromEntries(chosen.map((i, index) => [i.id, (i.price ?? 0) + (index === 0 ? surcharge : 0)]));
+}
+
+/** Catalogue price of the chosen set: each chosen item's price × its quantity, plus the material's charge. */
+export function catalogPrice(design: Pick<DesignDto, "materials" | "items">, choice: DesignChoice): number | null {
+  const prices = itemListPrices(design, choice);
+  if (prices === null) return null;
+  return Object.entries(prices).reduce((sum, [id, price]) => sum + price * choice.quantities[id], 0);
 }
 
 /** The placeholder artwork to show for a category name when a design has no photo. */

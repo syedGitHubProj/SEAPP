@@ -10,9 +10,10 @@ public sealed class NumberSequences(AppDbContext db)
     public const string PurchaseOrder = "PO";
     public const string Customer = "CU";
     public const string Factory = "FA";
+    public const string Receipt = "RC";
 
     /// <summary>Every prefix the app uses; created by the database setup.</summary>
-    public static readonly string[] All = [SaleOrder, PurchaseOrder, Customer, Factory];
+    public static readonly string[] All = [SaleOrder, PurchaseOrder, Customer, Factory, Receipt];
 
     public static string Format(string prefix, long value) => $"{prefix}-{value:D6}";
 

@@ -45,6 +45,19 @@ public class CustomerTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task A_name_search_with_digits_does_not_match_phone_numbers()
+    {
+        var manager = await api.SignInAsync(ApiFixture.ManagerUser);
+        var digits = Random.Shared.Next(1_000_000, 9_999_999).ToString();
+        var other = ApiFixture.UniqueName("Other");
+        await CreateAsync(manager, other, "0300-" + digits);
+
+        var found = await manager.GetFromJsonAsync<List<CustomerDto>>($"/api/customers?q=Zz{digits}");
+
+        Assert.DoesNotContain(found!, c => c.Name == other);
+    }
+
+    [Fact]
     public async Task Salesman_cannot_browse_or_edit_customers()
     {
         var salesman = await api.SignInAsync(ApiFixture.SalesmanUser);

@@ -4,7 +4,16 @@ import { Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { DesignImage } from "@/components/DesignArt";
 import { Card, LinkButton, Money } from "@/components/ui";
-import { draftItemOptions, draftItemTotal, draftTotal, removeDraftItem, useDraft, type DraftItem } from "@/lib/prototype-store";
+import {
+  draftItemListTotal,
+  draftItemOptions,
+  draftItemTotal,
+  draftLineLabel,
+  draftTotal,
+  removeDraftItem,
+  useDraft,
+  type DraftItem,
+} from "@/lib/prototype-store";
 
 const steps = ["selectDesigns", "customise", "customerPayment", "confirm"] as const;
 
@@ -40,19 +49,30 @@ export function OrderSteps({ current }: { current: 1 | 2 | 3 | 4 }) {
 export function DraftItemRow({ item, editable = true }: { item: DraftItem; editable?: boolean }) {
   const t = useTranslations("newOrder");
   const extras = draftItemOptions(item);
+  const total = draftItemTotal(item);
+  const listTotal = draftItemListTotal(item);
   return (
-    <div className="flex items-center gap-3 py-3">
+    <div className="flex items-start gap-3 py-3">
       <DesignImage photoUrl={item.photoUrl} category={item.art} alt={item.designName} className="size-14 shrink-0 rounded-xl" />
       <div className="min-w-0 flex-1">
         <div className="truncate font-medium">{item.designName}</div>
-        <div className="truncate text-xs text-zinc-500">
-          {[item.designCode, extras, item.quantity > 1 ? `×${item.quantity}` : ""].filter(Boolean).join(" · ")}
-        </div>
+        {(item.designCode || extras) && <div className="truncate text-xs text-zinc-500">{[item.designCode, extras].filter(Boolean).join(" · ")}</div>}
+        {item.designId !== null && (
+          <ul className="mt-1 space-y-0.5 text-xs text-zinc-700">
+            {item.lines.map((l, i) => (
+              <li key={i} className="flex justify-between gap-2">
+                <span className="min-w-0 truncate">{draftLineLabel(l)}</span>
+                <Money amount={l.agreedUnitPrice * l.quantity} />
+              </li>
+            ))}
+          </ul>
+        )}
+        {item.designId === null && item.lines[0].quantity > 1 && <div className="text-xs text-zinc-500">×{item.lines[0].quantity}</div>}
         <div className="flex items-baseline gap-2">
-          <Money amount={draftItemTotal(item)} className="text-sm font-semibold" />
-          {item.listUnitPrice !== null && item.agreedUnitPrice < item.listUnitPrice && (
+          <Money amount={total} className="text-sm font-semibold" />
+          {listTotal !== null && total < listTotal && (
             <s className="text-xs text-zinc-400">
-              <Money amount={item.listUnitPrice * item.quantity} />
+              <Money amount={listTotal} />
             </s>
           )}
         </div>

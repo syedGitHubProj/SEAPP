@@ -134,3 +134,92 @@ export interface AuditDto {
   /** JSON describing the change. */
   changes: string | null;
 }
+
+/** Where a Sale Order is in its journey (tracked apart from payment). */
+export type SaleOrderStatus =
+  | "confirmed" | "factoryOrdered" | "inProduction" | "received"
+  | "readyForDelivery" | "delivered" | "closed" | "cancelled";
+
+export type SalePaymentStatus = "unpaid" | "partial" | "paid" | "refunded";
+
+export type PaymentMethod = "cash" | "bank" | "card";
+
+/** One chosen item on a Sale Order, with the design and prices saved at the time of sale. */
+export interface SaleLineDto {
+  id: string;
+  lineNo: number;
+  /** Lines picked together from one design share a group. */
+  group: number;
+  designId: string | null;
+  designCode: string | null;
+  designName: string | null;
+  itemName: string;
+  materialName: string | null;
+  colorName: string | null;
+  colorHex: string | null;
+  quantity: number;
+  /** Catalogue price per piece; null for a Salesman. */
+  listUnitPrice: number | null;
+  agreedUnitPrice: number;
+  total: number;
+}
+
+/** Money in (payment) or out (refund), or the reversal of a mistaken entry. Never deleted. */
+export interface SalePaymentDto {
+  id: string;
+  number: string;
+  kind: "payment" | "refund" | "reversal";
+  method: PaymentMethod;
+  amount: number;
+  /** 1 = money in, -1 = money out. */
+  direction: 1 | -1;
+  at: string;
+  takenBy: string;
+  note: string | null;
+  reversesPaymentId: string | null;
+  isReversed: boolean;
+}
+
+export interface SaleOrderSummaryDto {
+  id: string;
+  number: string;
+  customerName: string;
+  customerPhone: string;
+  orderDate: string;
+  deliveryDate: string;
+  salesmanName: string;
+  status: SaleOrderStatus;
+  paymentStatus: SalePaymentStatus;
+  total: number;
+  paid: number;
+  balance: number;
+  /** What was bought, e.g. "Shandar Bedroom Set, Mirror". */
+  items: string;
+}
+
+export interface SaleOrderDto {
+  id: string;
+  number: string;
+  customerId: string;
+  customerNumber: string;
+  customerName: string;
+  customerPhone: string;
+  customerAddress: string | null;
+  orderDate: string;
+  deliveryDate: string;
+  salesmanId: string;
+  salesmanName: string;
+  note: string | null;
+  status: SaleOrderStatus;
+  paymentStatus: SalePaymentStatus;
+  total: number;
+  /** Catalogue total; null for a Salesman. */
+  listTotal: number | null;
+  paid: number;
+  balance: number;
+  cancelReason: string | null;
+  cancelledAt: string | null;
+  version: number;
+  lines: SaleLineDto[];
+  payments: SalePaymentDto[];
+}
