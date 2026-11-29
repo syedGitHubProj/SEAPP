@@ -202,6 +202,7 @@ Work is committed directly to `main` for now, with no pull requests (owner's dec
   - Each design picks the items it offers, with its own price per item and which ones are ticked by default. A design must offer at least one item.
   - On a Sale Order the salesman ticks items and sets a quantity for each; the catalogue price is the sum (plus the material's extra charge). Salesmen still see no prices and type the agreed price for the chosen items.
   - "Other items" (Mirror, Locks & Handles, Lights, Mattress) are a simple price list sold without a design (Catalogue → Other items). Photos for them are not built yet.
+  - On a design's page, an "Other items (not part of this design)" section lets the salesman add mirrors, mattresses and so on to the same Sale Order, each with a quantity and agreed price, without changing the design (owner, 2026-11-28).
 
 *Checkpoint:* the owner creates the Droplet, the Spaces bucket and the GitHub secrets (step-by-step guide provided). Staging goes live with real sign-in.
 

@@ -304,6 +304,30 @@ test("salesman adds an other item (a mirror) to the Sale Order without seeing it
   await expect(page.getByText("Unpaid").first()).toBeVisible();
 });
 
+test("on a design, the salesman also adds an other item (mirror) to the same Sale Order without changing the design", async ({ page }) => {
+  await page.goto("/catalog/LV-402");
+  await expect(page.getByRole("heading", { name: "Coffee Table Set" })).toBeVisible();
+  await fillItemPrices(page, "20000"); // coffee table and side table, ticked by default
+  const others = page.getByRole("group", { name: "Other items (not part of this design)" });
+  await others.getByRole("checkbox", { name: "Mirror", exact: true }).check();
+  await others.getByRole("button", { name: "More: Mirror" }).click();
+  const add = page.getByRole("button", { name: "Add to Sale Order" });
+  await expect(add).toBeDisabled(); // the mirror's agreed price is still empty
+  await others.getByLabel("Agreed price for Mirror").fill("7000");
+  await expect(page.getByText("4 items chosen")).toBeVisible();
+  await expect(page.getByText("Rs. 54,000")).toBeVisible(); // 20,000 + 20,000 + 2 × 7,000
+  await add.click();
+
+  await expect(page).toHaveURL(/\/orders\/new$/);
+  await expect(page.getByText("Coffee Table Set").first()).toBeVisible();
+  await expect(page.getByText("Mirror", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Rs. 14,000").first()).toBeVisible();
+
+  // The design itself still offers only its own items.
+  const design = await (await page.request.get("/api/catalog/designs/LV-402")).json();
+  expect(design.items.map((i: { name: string }) => i.name)).not.toContain("Mirror");
+});
+
 test("salesman has no customer list", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("link", { name: "Customers" })).toHaveCount(0);

@@ -9,7 +9,7 @@ import { DesignImage } from "@/components/DesignArt";
 import { OrderSteps } from "@/components/OrderFlow";
 import { Button, Card, LinkButton, LoadState, Money } from "@/components/ui";
 import { ApiError, errorKey, useApiQuery } from "@/lib/api";
-import type { CategoryDto, DesignDto } from "@/lib/api-types";
+import type { CategoryDto, DesignDto, OtherItemDto } from "@/lib/api-types";
 import { artFor, defaultQuantities, itemListPrices } from "@/lib/catalog";
 import { addDraftItem } from "@/lib/prototype-store";
 import { useCan } from "@/lib/session";
@@ -51,6 +51,16 @@ function Customiser({ design, categoryName }: { design: DesignDto; categoryName:
   // The agreed price per piece typed for each item; an item not in here follows its catalogue price.
   const [agreedTexts, setAgreedTexts] = useState<Record<string, string>>({});
 
+  // Things sold on their own (mirror, mattress…) can go on the same Sale Order; the design isn't changed.
+  const otherItems = (useApiQuery<OtherItemDto[]>("/api/catalog/other-items").data ?? []).filter((o) => o.isActive);
+  const [otherQuantities, setOtherQuantities] = useState<Record<string, number>>({});
+  const [otherAgreed, setOtherAgreed] = useState<Record<string, string>>({});
+  const otherChosen = otherItems.filter((o) => (otherQuantities[o.id] ?? 0) > 0);
+  const otherAgreedOf = (o: OtherItemDto) => {
+    const typed = otherAgreed[o.id];
+    return typed !== undefined ? Number(typed.replace(/[^\d]/g, "")) || 0 : (o.price ?? 0);
+  };
+
   const chosen = items.filter((i) => (quantities[i.id] ?? 0) > 0);
   // Null when prices are hidden (Salesman): then each agreed price must be typed in.
   const listPrices = itemListPrices(design, { materialId, quantities });
@@ -59,10 +69,18 @@ function Customiser({ design, categoryName }: { design: DesignDto; categoryName:
     if (typed !== undefined) return Number(typed.replace(/[^\d]/g, "")) || 0;
     return listPrices?.[id] ?? 0;
   };
-  const listTotal = listPrices === null ? null : chosen.reduce((sum, i) => sum + listPrices[i.id] * quantities[i.id], 0);
-  const total = chosen.reduce((sum, i) => sum + agreedOf(i.id) * quantities[i.id], 0);
+  const listTotal =
+    listPrices === null || otherChosen.some((o) => o.price === null)
+      ? null
+      : chosen.reduce((sum, i) => sum + listPrices[i.id] * quantities[i.id], 0) +
+        otherChosen.reduce((sum, o) => sum + (o.price ?? 0) * otherQuantities[o.id], 0);
+  const total =
+    chosen.reduce((sum, i) => sum + agreedOf(i.id) * quantities[i.id], 0) +
+    otherChosen.reduce((sum, o) => sum + otherAgreedOf(o) * otherQuantities[o.id], 0);
   const discount = listTotal === null ? 0 : Math.max(0, listTotal - total);
-  const allPriced = chosen.length > 0 && chosen.every((i) => agreedOf(i.id) > 0);
+  const pieces = chosen.reduce((s, i) => s + quantities[i.id], 0) + otherChosen.reduce((s, o) => s + otherQuantities[o.id], 0);
+  const allPriced =
+    chosen.length + otherChosen.length > 0 && chosen.every((i) => agreedOf(i.id) > 0) && otherChosen.every((o) => otherAgreedOf(o) > 0);
 
   const setQuantity = (id: string, n: number) => setQuantities((q) => ({ ...q, [id]: Math.max(0, n) }));
 
@@ -70,7 +88,7 @@ function Customiser({ design, categoryName }: { design: DesignDto; categoryName:
     const material = design.materials.find((m) => m.id === materialId);
     const color = design.colors.find((c) => c.id === colorId);
     // Snapshot of the design, choices and prices as they are right now.
-    addDraftItem({
+    if (chosen.length > 0) addDraftItem({
       designId: design.id,
       otherItemId: null,
       designCode: design.code,
@@ -90,6 +108,22 @@ function Customiser({ design, categoryName }: { design: DesignDto; categoryName:
         agreedUnitPrice: agreedOf(i.id),
       })),
     });
+    for (const o of otherChosen) {
+      addDraftItem({
+        designId: null,
+        otherItemId: o.id,
+        designCode: "",
+        designName: o.name,
+        art: "living",
+        photoUrl: null,
+        materialId: null,
+        materialName: null,
+        colorId: null,
+        colorName: null,
+        colorHex: null,
+        lines: [{ designItemId: null, name: o.name, quantity: otherQuantities[o.id], listUnitPrice: o.price, agreedUnitPrice: otherAgreedOf(o) }],
+      });
+    }
     router.push("/orders/new");
   };
 
@@ -132,54 +166,18 @@ function Customiser({ design, categoryName }: { design: DesignDto; categoryName:
               <legend className="mb-2 text-sm font-semibold">{t("items")}</legend>
               <p className="mb-2 text-xs text-zinc-500">{t("itemsHint")}</p>
               <ul className="space-y-2">
-                {items.map((i) => {
-                  const n = quantities[i.id] ?? 0;
-                  return (
-                    <li key={i.id} className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-black/10 px-3 py-1.5">
-                      <label className="flex min-h-10 flex-1 items-center gap-3 text-sm">
-                        <input
-                          type="checkbox"
-                          checked={n > 0}
-                          onChange={(e) => setQuantity(i.id, e.target.checked ? 1 : 0)}
-                          className="size-5 accent-brand-700"
-                        />
-                        <span className="min-w-0">
-                          <span className="block">{i.name}</span>
-                          {i.price !== null && (
-                            <span className="block text-xs text-zinc-500">
-                              <Money amount={i.price} />
-                            </span>
-                          )}
-                        </span>
-                      </label>
-                      {n > 0 && (
-                        <span className="flex shrink-0 items-center gap-1.5">
-                          <button type="button" aria-label={t("less", { name: i.name })} onClick={() => setQuantity(i.id, n - 1)} className="flex size-9 items-center justify-center rounded-lg border border-black/10">
-                            <Minus className="size-4" />
-                          </button>
-                          <span className="w-7 text-center text-sm font-semibold tabular-nums" aria-label={t("quantityOf", { name: i.name })}>
-                            {n}
-                          </span>
-                          <button type="button" aria-label={t("more", { name: i.name })} onClick={() => setQuantity(i.id, n + 1)} className="flex size-9 items-center justify-center rounded-lg border border-black/10">
-                            <Plus className="size-4" />
-                          </button>
-                        </span>
-                      )}
-                      {n > 0 && (
-                        <label className="flex w-full items-center justify-between gap-3 pb-1 text-xs">
-                          <span className="text-zinc-600">{t("pricePerPiece")}{listPrices === null && " *"}</span>
-                          <input
-                            inputMode="numeric"
-                            aria-label={t("agreedPriceFor", { name: i.name })}
-                            value={agreedTexts[i.id] ?? (listPrices === null ? "" : String(listPrices[i.id]))}
-                            onChange={(e) => setAgreedTexts((a) => ({ ...a, [i.id]: e.target.value }))}
-                            className="min-h-10 w-32 rounded-lg border border-black/10 px-2 text-end text-sm font-semibold tabular-nums"
-                          />
-                        </label>
-                      )}
-                    </li>
-                  );
-                })}
+                {items.map((i) => (
+                  <ItemRow
+                    key={i.id}
+                    name={i.name}
+                    price={i.price}
+                    quantity={quantities[i.id] ?? 0}
+                    onQuantity={(n) => setQuantity(i.id, n)}
+                    agreedText={agreedTexts[i.id] ?? (listPrices === null ? "" : String(listPrices[i.id] ?? ""))}
+                    onAgreed={(text) => setAgreedTexts((a) => ({ ...a, [i.id]: text }))}
+                    priceRequired={listPrices === null}
+                  />
+                ))}
               </ul>
             </fieldset>
 
@@ -225,6 +223,27 @@ function Customiser({ design, categoryName }: { design: DesignDto; categoryName:
               </div>
               {colorId && <p className="mt-1 text-xs text-zinc-600">{design.colors.find((c) => c.id === colorId)?.name}</p>}
             </fieldset>}
+
+            {otherItems.length > 0 && (
+              <fieldset>
+                <legend className="mb-2 text-sm font-semibold">{t("otherItems")}</legend>
+                <p className="mb-2 text-xs text-zinc-500">{t("otherItemsHint")}</p>
+                <ul className="space-y-2">
+                  {otherItems.map((o) => (
+                    <ItemRow
+                      key={o.id}
+                      name={o.name}
+                      price={o.price}
+                      quantity={otherQuantities[o.id] ?? 0}
+                      onQuantity={(n) => setOtherQuantities((q) => ({ ...q, [o.id]: Math.max(0, n) }))}
+                      agreedText={otherAgreed[o.id] ?? (o.price === null ? "" : String(o.price))}
+                      onAgreed={(text) => setOtherAgreed((a) => ({ ...a, [o.id]: text }))}
+                      priceRequired={o.price === null}
+                    />
+                  ))}
+                </ul>
+              </fieldset>
+            )}
           </div>
 
           <div className="mt-6 space-y-2 border-t border-black/5 pt-4 text-sm">
@@ -244,7 +263,7 @@ function Customiser({ design, categoryName }: { design: DesignDto; categoryName:
 
           <div className="mt-4 flex items-center justify-between gap-3 border-t border-black/5 pt-4">
             <div>
-              <div className="text-xs text-zinc-500">{t("itemsChosen", { count: chosen.reduce((s, i) => s + quantities[i.id], 0) })}</div>
+              <div className="text-xs text-zinc-500">{t("itemsChosen", { count: pieces })}</div>
               <Money amount={total} className="text-lg font-semibold text-brand-900" />
             </div>
             <Button onClick={addToOrder} disabled={!allPriced}>{t("addToOrder")}</Button>
@@ -252,5 +271,70 @@ function Customiser({ design, categoryName }: { design: DesignDto; categoryName:
         </Card>
       </div>
     </>
+  );
+}
+
+/** One item the customer can have: tick it, set how many, and the agreed price per piece. */
+function ItemRow({
+  name,
+  price,
+  quantity,
+  onQuantity,
+  agreedText,
+  onAgreed,
+  priceRequired,
+}: {
+  name: string;
+  /** Catalogue price per piece; null when hidden from a Salesman. */
+  price: number | null;
+  quantity: number;
+  onQuantity: (n: number) => void;
+  agreedText: string;
+  onAgreed: (text: string) => void;
+  priceRequired: boolean;
+}) {
+  const t = useTranslations("customise");
+  return (
+    <li className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-black/10 px-3 py-1.5">
+      <label className="flex min-h-10 flex-1 items-center gap-3 text-sm">
+        <input type="checkbox" checked={quantity > 0} onChange={(e) => onQuantity(e.target.checked ? 1 : 0)} className="size-5 accent-brand-700" />
+        <span className="min-w-0">
+          <span className="block">{name}</span>
+          {price !== null && (
+            <span className="block text-xs text-zinc-500">
+              <Money amount={price} />
+            </span>
+          )}
+        </span>
+      </label>
+      {quantity > 0 && (
+        <span className="flex shrink-0 items-center gap-1.5">
+          <button type="button" aria-label={t("less", { name })} onClick={() => onQuantity(quantity - 1)} className="flex size-9 items-center justify-center rounded-lg border border-black/10">
+            <Minus className="size-4" />
+          </button>
+          <span className="w-7 text-center text-sm font-semibold tabular-nums" aria-label={t("quantityOf", { name })}>
+            {quantity}
+          </span>
+          <button type="button" aria-label={t("more", { name })} onClick={() => onQuantity(quantity + 1)} className="flex size-9 items-center justify-center rounded-lg border border-black/10">
+            <Plus className="size-4" />
+          </button>
+        </span>
+      )}
+      {quantity > 0 && (
+        <label className="flex w-full items-center justify-between gap-3 pb-1 text-xs">
+          <span className="text-zinc-600">
+            {t("pricePerPiece")}
+            {priceRequired && " *"}
+          </span>
+          <input
+            inputMode="numeric"
+            aria-label={t("agreedPriceFor", { name })}
+            value={agreedText}
+            onChange={(e) => onAgreed(e.target.value)}
+            className="min-h-10 w-32 rounded-lg border border-black/10 px-2 text-end text-sm font-semibold tabular-nums"
+          />
+        </label>
+      )}
+    </li>
   );
 }

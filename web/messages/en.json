@@ -244,7 +244,9 @@
     "items": "Items",
     "itemsHint": "Tick the items the customer wants and set how many of each.",
     "quantityOf": "How many: {name}",
-    "itemsChosen": "{count, plural, =0 {No items chosen} one {# item chosen} other {# items chosen}}"
+    "itemsChosen": "{count, plural, =0 {No items chosen} one {# item chosen} other {# items chosen}}",
+    "otherItems": "Other items (not part of this design)",
+    "otherItemsHint": "Add things sold on their own, like a mirror or mattress. They go on the same Sale Order as separate lines; the design isn't changed."
   },
   "newOrder": {
     "title": "New Sale Order",
