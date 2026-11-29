@@ -3,6 +3,7 @@
 import { Plus, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { FutureDateInput, isPastDate } from "@/components/DateInput";
 import { CustomerPicker } from "@/components/CustomerPicker";
 import { DraftItemRow, OrderSteps } from "@/components/OrderFlow";
 import { Button, Card, LinkButton, Money, PageHeader } from "@/components/ui";
@@ -20,7 +21,7 @@ export default function NewOrderPage() {
   const customerReady = isNewCustomer
     ? draft.newCustomer!.name.trim() !== "" && draft.newCustomer!.phone.trim() !== ""
     : draft.customerId !== null;
-  const canContinue = draft.items.length > 0 && customerReady && draft.deliveryDate !== "";
+  const canContinue = draft.items.length > 0 && customerReady && draft.deliveryDate !== "" && !isPastDate(draft.deliveryDate);
 
   if (draft.items.length === 0) {
     return (
@@ -115,12 +116,7 @@ export default function NewOrderPage() {
           <h2 className="mb-3 font-semibold text-brand-900">{t("summaryTitle")}</h2>
           <label className="mb-4 block text-sm">
             <span className="mb-1 block font-medium">{t("expectedDelivery")} *</span>
-            <input
-              type="date"
-              className={inputClass}
-              value={draft.deliveryDate}
-              onChange={(e) => updateDraft({ deliveryDate: e.target.value })}
-            />
+            <FutureDateInput className={inputClass} value={draft.deliveryDate} onChange={(deliveryDate) => updateDraft({ deliveryDate })} />
           </label>
           <div className="flex justify-between border-t border-black/5 pt-3 text-lg font-semibold">
             <span>{t("total")}</span>

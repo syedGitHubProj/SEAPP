@@ -687,7 +687,8 @@
     "unknownRole": "Pick a role from the list",
     "nothingToPay": "Enter a salary or commission to pay",
     "noLoginForRole": "Only Salesman, Manager and Admin can have an app login",
-    "commissionBoth": "Choose a percentage or a fixed amount per order, not both"
+    "commissionBoth": "Choose a percentage or a fixed amount per order, not both",
+    "inPast": "This date can't be in the past. Choose today or a later date."
   },
   "designEditor": {
     "newTitle": "New design",

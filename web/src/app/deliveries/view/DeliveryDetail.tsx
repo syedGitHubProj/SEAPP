@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
+import { isPastDate } from "@/components/DateInput";
 import { ReasonForm, SaveForm } from "@/components/InlineForm";
 import { PaymentMethodPicker } from "@/components/PaymentMethodPicker";
 import { DeliveryStatusBadge } from "@/components/StatusBadge";
@@ -156,12 +157,12 @@ function ChangeForm({ d, onDone, onCancel }: { d: DeliveryDto; onDone: () => voi
   return (
     <SaveForm
       title={t("changeTitle")}
-      canSave={values.scheduledFor !== "" && values.address.trim() !== ""}
+      canSave={values.scheduledFor !== "" && !isPastDate(values.scheduledFor, d.scheduledFor) && values.address.trim() !== ""}
       saveText={t("save")}
       onCancel={onCancel}
       onSave={() => api(`/api/deliveries/${d.number}`, { method: "PUT", json: { ...values, version: d.version } }).then(onDone)}
     >
-      <DeliveryFields values={values} onChange={setValues} />
+      <DeliveryFields values={values} onChange={setValues} keep={d.scheduledFor} />
     </SaveForm>
   );
 }

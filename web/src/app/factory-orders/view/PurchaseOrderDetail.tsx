@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
+import { FutureDateInput, isPastDate } from "@/components/DateInput";
 import { ReasonForm, SaveForm } from "@/components/InlineForm";
 import { PaymentMethodPicker } from "@/components/PaymentMethodPicker";
 import { PoStatusBadge } from "@/components/StatusBadge";
@@ -268,7 +269,7 @@ function EditForm({
   return (
     <SaveForm
       title={t("editTitle")}
-      canSave={factoryId !== "" && expected !== ""}
+      canSave={factoryId !== "" && expected !== "" && !isPastDate(expected, po.expectedDate)}
       saveText={resend ? t("resend") : t("save")}
       onCancel={onCancel}
       onSave={() => onSave({ factoryId, expectedDate: expected, note, version: po.version })}
@@ -284,7 +285,7 @@ function EditForm({
       </label>
       <label className="mb-3 block text-sm">
         <span className="mb-1 block font-semibold">{tn("expected")} *</span>
-        <input type="date" className={inputClass} value={expected} onChange={(e) => setExpected(e.target.value)} />
+        <FutureDateInput value={expected} onChange={setExpected} keep={po.expectedDate} />
       </label>
       <label className="block text-sm">
         <span className="mb-1 block font-semibold">{tn("note")}</span>

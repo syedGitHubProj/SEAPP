@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
+import { isPastDate } from "@/components/DateInput";
 import { Button, Card, LinkButton, LoadState, Money, PageHeader } from "@/components/ui";
 import { api, errorKey, useApiQuery } from "@/lib/api";
 import type { DeliveryDto, SaleOrderDto } from "@/lib/api-types";
@@ -44,7 +45,7 @@ function Form({ so }: { so: SaleOrderDto }) {
   const [values, setValues] = useState<DeliveryValues>({ scheduledFor: "", address: so.customerAddress ?? "", note: "", workerIds: [] });
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<unknown>(null);
-  const valid = values.scheduledFor !== "" && values.address.trim() !== "";
+  const valid = values.scheduledFor !== "" && !isPastDate(values.scheduledFor) && values.address.trim() !== "";
 
   const save = async () => {
     setSaving(true);

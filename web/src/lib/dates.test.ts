@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { businessToday, periodRange } from "./dates";
+import { businessToday, isPastDate, periodRange } from "./dates";
 
 describe("business date", () => {
   it("follows Pakistan time, which is five hours ahead of UTC", () => {
@@ -18,5 +18,16 @@ describe("report periods", () => {
   it("months and years start on the first", () => {
     expect(periodRange("month", "2026-11-28")).toEqual({ from: "2026-11-01", to: "2026-11-28" });
     expect(periodRange("year", "2026-11-28")).toEqual({ from: "2026-01-01", to: "2026-11-28" });
+  });
+});
+
+describe("isPastDate", () => {
+  it("flags dates before today, but not today, later dates, an empty box or the saved date", () => {
+    expect(isPastDate("2020-11-23", null, "2026-11-29")).toBe(true);
+    expect(isPastDate("2026-11-28", null, "2026-11-29")).toBe(true);
+    expect(isPastDate("2026-11-29", null, "2026-11-29")).toBe(false);
+    expect(isPastDate("2026-12-05", null, "2026-11-29")).toBe(false);
+    expect(isPastDate("", null, "2026-11-29")).toBe(false);
+    expect(isPastDate("2026-11-20", "2026-11-20", "2026-11-29")).toBe(false);
   });
 });

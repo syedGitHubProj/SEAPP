@@ -19,3 +19,8 @@ export function periodRange(kind: PeriodKind, today: string = businessToday()): 
   const sinceMonday = (d.getUTCDay() + 6) % 7;
   return { from: new Date(d.getTime() - sinceMonday * 86_400_000).toISOString().slice(0, 10), to: today };
 }
+
+/** True when a date (YYYY-MM-DD) is before today in Pakistan time. `keep` (a date already saved) is allowed even if it has passed. */
+export function isPastDate(value: string, keep?: string | null, today: string = businessToday()): boolean {
+  return value !== "" && value !== keep && value < today;
+}

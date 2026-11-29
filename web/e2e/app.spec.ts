@@ -178,7 +178,14 @@ test.describe("as manager, a Sale Order", () => {
     await expect(page.getByRole("checkbox", { name: /Coffee table/ })).toHaveCount(0); // already ordered
     await page.getByLabel("Factory cost per piece for Side table").fill("4000");
     await page.getByRole("combobox", { name: /^Factory/ }).selectOption({ label: "Lahore Woodcraft — Lahore" });
-    await page.getByLabel(/Expected completion/).fill(inDays(25));
+    // A date in the past turns the box red with a message, and the order can't be created.
+    const expected = page.getByLabel(/Expected completion/);
+    await expected.fill(inDays(-3));
+    await expect(expected).toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByText("This date can't be in the past.", { exact: false })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Create factory order" })).toBeDisabled();
+    await expected.fill(inDays(25));
+    await expect(expected).not.toHaveAttribute("aria-invalid");
     await page.getByRole("button", { name: "Create factory order" }).click();
     await expect(page.getByRole("heading", { name: /^Factory order PO-\d{6}$/ })).toBeVisible();
 

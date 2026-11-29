@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
+import { badInputClass as badClass, FutureDateInput, isPastDate } from "@/components/DateInput";
 import { Button, Card, Money, PageHeader } from "@/components/ui";
 import { api, ApiError, errorKey, useApiQuery } from "@/lib/api";
 import type { FactoryDto, PurchaseOrderDto, SaleOrderDto, SaleOrderSummaryDto } from "@/lib/api-types";
@@ -45,7 +46,20 @@ export function NewPurchaseOrder() {
   const costOf = (id: string) => parseAmount(costs[id] ?? "") ?? 0;
   const chosen = openLines.filter((l) => isSelected(l.id));
   const totalCost = chosen.reduce((s, l) => s + costOf(l.id) * l.quantity, 0);
-  const valid = current && factoryId && expected && chosen.length > 0 && (!entersCost || chosen.every((l) => costOf(l.id) > 0));
+  // The expected date can't be before today (Pakistan time); shown in red straight away.
+  const pastDate = isPastDate(expected);
+  const valid = current && factoryId && expected && !pastDate && chosen.length > 0 && (!entersCost || chosen.every((l) => costOf(l.id) > 0));
+
+  // The server's message for a field, if it found a problem with it.
+  const serverFields = problem instanceof ApiError ? problem.fields : {};
+  const messageOf = (code: string | undefined) => (code ? (te.has(code) ? te(code) : te("checkFields")) : null);
+  const factoryError = messageOf(serverFields.factoryId?.[0]);
+  const dateError = messageOf(serverFields.expectedDate?.[0]);
+  const lineError = (id: string) => {
+    const i = chosen.findIndex((l) => l.id === id);
+    const code = i < 0 ? undefined : serverFields[`lines[${i}]`]?.[0];
+    return code === "alreadyOrdered" ? null : messageOf(code); // "already ordered" has its own message below
+  };
 
   const create = async () => {
     if (!current) return;
@@ -138,9 +152,14 @@ export function NewPurchaseOrder() {
                             aria-label={t("unitCostFor", { item: l.itemName })}
                             disabled={!isSelected(l.id)}
                             value={costs[l.id] ?? ""}
-                            onChange={(e) => setCosts((c) => ({ ...c, [l.id]: e.target.value }))}
-                            className={`${inputClass} tabular-nums disabled:bg-zinc-100`}
+                            onChange={(e) => {
+                              setCosts((c) => ({ ...c, [l.id]: e.target.value }));
+                              setProblem(null);
+                            }}
+                            aria-invalid={lineError(l.id) ? true : undefined}
+                            className={`${lineError(l.id) ? badClass : inputClass} tabular-nums disabled:bg-zinc-100`}
                           />
+                          {lineError(l.id) && <span className="mt-1 block text-xs font-medium text-red-700">{lineError(l.id)}</span>}
                         </label>
                       )}
                     </li>
@@ -154,16 +173,32 @@ export function NewPurchaseOrder() {
         <Card className="h-fit p-4 lg:sticky lg:top-20">
           <label className="mb-4 block text-sm">
             <span className="mb-1 block font-semibold">{t("factory")} *</span>
-            <select className={inputClass} value={factoryId} onChange={(e) => setFactoryId(e.target.value)}>
+            <select
+              className={factoryError ? badClass : inputClass}
+              aria-invalid={factoryError ? true : undefined}
+              value={factoryId}
+              onChange={(e) => {
+                setFactoryId(e.target.value);
+                setProblem(null);
+              }}
+            >
               <option value="">{t("chooseFactory")}</option>
               {factories.map((f) => (
                 <option key={f.id} value={f.id}>{f.name} — {f.city}</option>
               ))}
             </select>
+            {factoryError && <span className="mt-1 block text-xs font-medium text-red-700">{factoryError}</span>}
           </label>
           <label className="mb-4 block text-sm">
             <span className="mb-1 block font-semibold">{t("expected")} *</span>
-            <input type="date" className={inputClass} value={expected} onChange={(e) => setExpected(e.target.value)} />
+            <FutureDateInput
+              value={expected}
+              error={dateError}
+              onChange={(value) => {
+                setExpected(value);
+                setProblem(null);
+              }}
+            />
           </label>
           <label className="mb-4 block text-sm">
             <span className="mb-1 block font-semibold">{t("note")}</span>
