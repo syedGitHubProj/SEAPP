@@ -34,6 +34,17 @@ public static class WorkerEndpoints
         bool IsActive = true, uint Version = 0, Guid? UserId = null, decimal? CommissionPercent = null,
         bool? AppLogin = null, string? UserName = null, string? Password = null);
 
+    public sealed record StaffRoleDto(Guid Id, string Name, int SortOrder, bool IsActive, uint Version);
+    public sealed record StaffRoleInput(string? Name, int SortOrder, bool IsActive = true, uint Version = 0);
+
+    private static Validator CheckRole(StaffRoleInput input)
+    {
+        var v = new Validator().Required("name", input.Name, 50);
+        // The app's own roles can't be job roles too.
+        if (input.Name is not null && Roles.All.Contains(input.Name.Trim(), StringComparer.OrdinalIgnoreCase)) v.Add("name", "duplicate");
+        return v;
+    }
+
     public sealed record LoginDto(Guid Id, string UserName, string FullName, string Role, Guid? StaffId);
 
     /// <summary>One order's commission; payments settle the oldest first, so <c>Outstanding</c> is what is left on it.</summary>
@@ -93,6 +104,33 @@ public static class WorkerEndpoints
             return users.Select(u => new LoginDto(u.Id, u.UserName!, u.FullName, roleOf.GetValueOrDefault(u.Id, ""), linked.TryGetValue(u.Id, out var s) ? s : null));
         });
 
+        // Job roles for staff without an app login (Loader, Driver…), kept by Manager and Admin.
+        group.MapGet("/roles", async (AppDbContext db, bool? includeInactive) =>
+            (await db.StaffRoles.AsNoTracking().Where(x => includeInactive == true || x.IsActive).OrderBy(x => x.SortOrder).ThenBy(x => x.Name).ToListAsync())
+                .Select(x => new StaffRoleDto(x.Id, x.Name, x.SortOrder, x.IsActive, x.Version)));
+        group.MapPost("/roles", async (StaffRoleInput input, AppDbContext db) =>
+        {
+            if (CheckRole(input) is { IsValid: false } v) return v.Problem();
+            var role = new StaffRole { Name = input.Name!.Trim(), SortOrder = input.SortOrder };
+            db.StaffRoles.Add(role);
+            return await db.SaveOrConflictAsync() ?? Results.Created($"/api/workers/roles/{role.Id}", new StaffRoleDto(role.Id, role.Name, role.SortOrder, role.IsActive, role.Version));
+        });
+        group.MapPut("/roles/{id:guid}", async (Guid id, StaffRoleInput input, AppDbContext db) =>
+        {
+            if (CheckRole(input) is { IsValid: false } v) return v.Problem();
+            var role = await db.StaffRoles.FindAsync(id);
+            if (role is null) return Results.NotFound();
+            db.ExpectVersion(role, input.Version);
+            // Staff who have this role keep it under its new name.
+            var newName = input.Name!.Trim();
+            if (newName != role.Name)
+                foreach (var w in await db.Workers.Where(w => w.Role == role.Name).ToListAsync()) w.Role = newName;
+            role.Name = newName;
+            role.SortOrder = input.SortOrder;
+            role.IsActive = input.IsActive;
+            return await db.SaveOrConflictAsync() ?? Results.Ok(new StaffRoleDto(role.Id, role.Name, role.SortOrder, role.IsActive, role.Version));
+        });
+
         group.MapPost("/", SaveAsync);
         group.MapPut("/{id:guid}", SaveAsync);
 
@@ -148,7 +186,14 @@ public static class WorkerEndpoints
             if (current is not null && worker!.Role != role) v.Add("role", "adminOnly");
             if (current is not null && worker!.IsActive != input.IsActive) v.Add("isActive", "adminOnly");
         }
-        if (wantsLogin && role is not null && !StaffRoles.Contains(role)) v.Add("role", "unknownRole");
+        if (role is not null && role.Length > 0)
+        {
+            var appRole = StaffRoles.Contains(role);
+            // A job role (Loader, Driver…) must be on the list; an older record may keep the role it has.
+            if (!appRole && role != worker?.Role && !await db.StaffRoles.AnyAsync(x => x.Name == role && x.IsActive)) v.Add("role", "unknownRole");
+            // Only Salesman, Manager and Admin can sign in to the app.
+            if (wantsLogin && !appRole) v.Add("role", "noLoginForRole");
+        }
         if (createNew)
         {
             if (string.IsNullOrWhiteSpace(input.UserName)) v.Add("userName", "required");
@@ -199,10 +244,27 @@ public static class WorkerEndpoints
             }
             else if (createNew)
             {
-                var branch = await db.Branches.OrderBy(b => b.Code).FirstAsync();
-                user = new AppUser { UserName = UserNames.Normalize(input.UserName!), FullName = worker.Name, BranchId = branch.Id };
-                var created = await userManager.CreateAsync(user, input.Password!);
-                if (!created.Succeeded) return IdentityProblem(created);
+                // A login made earlier (e.g. under Users & Roles) that isn't on the Staff list is attached,
+                // with the password typed here. One already on the list can't be used twice.
+                var normalized = UserNames.Normalize(input.UserName!);
+                user = await userManager.FindByNameAsync(normalized);
+                if (user is not null)
+                {
+                    if (await db.Workers.AnyAsync(w => w.UserId == user.Id && w.Id != worker.Id))
+                        return new Validator().Add("userName", "alreadyLinked").Problem();
+                    if (user.Id == me.Id) return new Validator().Add("appLogin", "cannotChangeSelf").Problem();
+                    var token = await userManager.GeneratePasswordResetTokenAsync(user);
+                    var reset = await userManager.ResetPasswordAsync(user, token, input.Password!);
+                    if (!reset.Succeeded) return IdentityProblem(reset);
+                    audit.Record("PasswordReset", nameof(AppUser), user.Id.ToString());
+                }
+                else
+                {
+                    var branch = await db.Branches.OrderBy(b => b.Code).FirstAsync();
+                    user = new AppUser { UserName = normalized, FullName = worker.Name, BranchId = branch.Id };
+                    var created = await userManager.CreateAsync(user, input.Password!);
+                    if (!created.Succeeded) return IdentityProblem(created);
+                }
                 worker.UserId = user.Id;
             }
             else

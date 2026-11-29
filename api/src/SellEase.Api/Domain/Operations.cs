@@ -27,6 +27,16 @@ public class Worker : EditableRecord
 }
 
 /// <summary>
+/// A job role for staff who don't use the app, e.g. Loader, Driver, Carpenter. (Salesman, Manager and
+/// Admin are the app's own roles and aren't in this list.) Switched off, never deleted.
+/// </summary>
+public class StaffRole : EditableRecord
+{
+    public required string Name { get; set; }
+    public int SortOrder { get; set; }
+}
+
+/// <summary>
 /// Commission a salesman earned on one Sale Order, recorded when the order is completed (delivered and
 /// fully paid): the order total × their percentage at that moment. Owed until paid.
 /// </summary>

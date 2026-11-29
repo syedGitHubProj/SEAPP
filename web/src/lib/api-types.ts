@@ -522,3 +522,12 @@ export interface ReportSummaryDto {
   payables: number;
   cashToday: number;
 }
+
+/** A job role for staff without an app login, e.g. Loader, Driver. */
+export interface StaffRoleDto {
+  id: string;
+  name: string;
+  sortOrder: number;
+  isActive: boolean;
+  version: number;
+}

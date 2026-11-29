@@ -36,6 +36,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<MoneyTransfer> MoneyTransfers => Set<MoneyTransfer>();
     public DbSet<DayClosing> DayClosings => Set<DayClosing>();
     public DbSet<SalesCommission> SalesCommissions => Set<SalesCommission>();
+    public DbSet<StaffRole> StaffRoles => Set<StaffRole>();
     public DbSet<CommissionPayment> CommissionPayments => Set<CommissionPayment>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configuration)
@@ -236,6 +237,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             // One staff record per app login.
             e.HasIndex(x => x.UserId).IsUnique().HasFilter("\"UserId\" IS NOT NULL");
             e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<StaffRole>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(50);
+            e.HasIndex(x => x.Name).IsUnique();
         });
 
         b.Entity<SalesCommission>(e =>

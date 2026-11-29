@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { useState, type ReactNode } from "react";
 import { Button, Card } from "@/components/ui";
 import { api, ApiError, errorKey, useApiQuery } from "@/lib/api";
-import type { StaffLoginDto, WorkerDto } from "@/lib/api-types";
+import type { StaffRoleDto, WorkerDto } from "@/lib/api-types";
 import { parseAmount } from "@/lib/catalog";
 import { useCan } from "@/lib/session";
 
@@ -23,9 +23,8 @@ export function StaffForm({ worker, onDone, onCancel }: { worker: WorkerDto | nu
   const tc = useTranslations("common");
   const te = useTranslations("errors");
   const isAdmin = useCan("users.manage");
-  const logins = useApiQuery<StaffLoginDto[]>(isAdmin ? "/api/workers/logins" : null).data ?? [];
-  // Logins nobody's staff record uses yet (e.g. accounts made before the Staff page could make them).
-  const freeLogins = logins.filter((l) => l.staffId === null);
+  // Job roles for staff without an app login (Loader, Driver…), kept on the Staff page.
+  const jobRoles = (useApiQuery<StaffRoleDto[]>("/api/workers/roles").data ?? []).map((r) => r.name);
 
   const [v, setV] = useState({
     name: worker?.name ?? "",
@@ -38,8 +37,6 @@ export function StaffForm({ worker, onDone, onCancel }: { worker: WorkerDto | nu
   });
   const hasLogin = worker?.userId != null;
   const [appLogin, setAppLogin] = useState(hasLogin);
-  const [source, setSource] = useState<"new" | "existing">("new");
-  const [existingId, setExistingId] = useState("");
   const [userName, setUserName] = useState(worker?.userName ?? "");
   const [password, setPassword] = useState("");
   const [saving, setSaving] = useState(false);
@@ -51,15 +48,14 @@ export function StaffForm({ worker, onDone, onCancel }: { worker: WorkerDto | nu
     const code = fieldErrors[field]?.[0];
     return code ? (te.has(code) ? te(code) : te("checkFields")) : null;
   };
-  // An older record may have a role from before the list (e.g. Loader): keep offering it.
-  const roles: string[] = STAFF_ROLES.includes(v.role as (typeof STAFF_ROLES)[number]) ? [...STAFF_ROLES] : [v.role, ...STAFF_ROLES];
-  const creatingLogin = appLogin && !hasLogin && source === "new";
-  const valid =
-    v.name.trim() !== "" &&
-    v.phone.trim() !== "" &&
-    v.role !== "" &&
-    (!creatingLogin || (userName.trim() !== "" && password !== "")) &&
-    (!appLogin || hasLogin || source === "new" || existingId !== "");
+  const isAppRole = STAFF_ROLES.includes(v.role as (typeof STAFF_ROLES)[number]);
+  // The app's roles, then the job roles; an older record keeps the role it has even if it's not listed.
+  const roles: string[] = [...STAFF_ROLES, ...jobRoles];
+  if (v.role && !roles.includes(v.role)) roles.push(v.role);
+  // Only Salesman, Manager and Admin can sign in.
+  const login = appLogin && isAppRole;
+  const creatingLogin = login && !hasLogin;
+  const valid = v.name.trim() !== "" && v.phone.trim() !== "" && v.role !== "" && (!creatingLogin || (userName.trim() !== "" && password !== ""));
 
   const save = async () => {
     setSaving(true);
@@ -78,10 +74,9 @@ export function StaffForm({ worker, onDone, onCancel }: { worker: WorkerDto | nu
       // Only an Admin sends login details; a Manager leaves the login as it is.
       ...(isAdmin
         ? {
-            appLogin,
-            userId: appLogin && !hasLogin && source === "existing" ? existingId : null,
-            userName: appLogin && (hasLogin || source === "new") ? userName : null,
-            password: appLogin && password ? password : null,
+            appLogin: login,
+            userName: login ? userName : null,
+            password: login && password ? password : null,
           }
         : {}),
     };
@@ -118,11 +113,12 @@ export function StaffForm({ worker, onDone, onCancel }: { worker: WorkerDto | nu
           <select className={inputClass} value={v.role} onChange={set("role")}>
             {roles.map((r) => (
               <option key={r} value={r}>
-                {STAFF_ROLES.includes(r as (typeof STAFF_ROLES)[number]) ? tr(r.toLowerCase()) : r}
+                {STAFF_ROLES.includes(r as (typeof STAFF_ROLES)[number]) ? `${tr(r.toLowerCase())} · ${t("withApp")}` : r}
               </option>
             ))}
           </select>,
           true,
+          t("roleHint"),
         )}
         {field(t("address"), "address", <input className={inputClass} value={v.address} onChange={set("address")} />)}
         {field(t("salary"), "monthlySalary", <input className={inputClass} inputMode="numeric" value={v.monthlySalary} onChange={set("monthlySalary")} />)}
@@ -144,62 +140,38 @@ export function StaffForm({ worker, onDone, onCancel }: { worker: WorkerDto | nu
           </p>
         ) : (
           <>
-            <div role="radiogroup" aria-label={t("appLogin")} className="flex gap-2">
-              {[false, true].map((yes) => (
-                <button
-                  key={String(yes)}
-                  type="button"
-                  role="radio"
-                  aria-checked={appLogin === yes}
-                  onClick={() => setAppLogin(yes)}
-                  className={`min-h-10 rounded-xl px-4 text-sm font-medium ${appLogin === yes ? "bg-brand-700 text-white" : "border border-black/10 bg-white"}`}
-                >
-                  {yes ? tc("yes") : tc("no")}
-                </button>
-              ))}
-            </div>
-            <p className="mt-2 text-xs text-zinc-500">{appLogin ? t("loginYesHint") : hasLogin ? t("loginOffHint") : t("loginNoHint")}</p>
-
-            {appLogin && !hasLogin && freeLogins.length > 0 && (
-              <div role="radiogroup" aria-label={t("loginSource")} className="mt-3 flex flex-wrap gap-2 text-sm">
-                {(["new", "existing"] as const).map((s) => (
-                  <label key={s} className="flex min-h-10 items-center gap-2">
-                    <input type="radio" name="loginSource" checked={source === s} onChange={() => setSource(s)} className="size-4 accent-brand-700" />
-                    {t(s === "new" ? "newLogin" : "existingLogin")}
-                  </label>
-                ))}
-              </div>
-            )}
-
-            {appLogin && !hasLogin && source === "existing" && freeLogins.length > 0 && (
-              <div className="mt-3">
-                {field(
-                  t("existingLogin"),
-                  "userId",
-                  <select className={inputClass} value={existingId} onChange={(e) => setExistingId(e.target.value)}>
-                    <option value="">{t("chooseLogin")}</option>
-                    {freeLogins.map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {l.fullName} ({l.userName})
-                      </option>
-                    ))}
-                  </select>,
-                  true,
+            {!isAppRole ? (
+              <p className="text-sm text-zinc-600">{t("noLoginForRole")}</p>
+            ) : (
+              <>
+                <div role="radiogroup" aria-label={t("appLogin")} className="flex gap-2">
+                  {[false, true].map((yes) => (
+                    <button
+                      key={String(yes)}
+                      type="button"
+                      role="radio"
+                      aria-checked={appLogin === yes}
+                      onClick={() => setAppLogin(yes)}
+                      className={`min-h-10 rounded-xl px-4 text-sm font-medium ${appLogin === yes ? "bg-brand-700 text-white" : "border border-black/10 bg-white"}`}
+                    >
+                      {yes ? tc("yes") : tc("no")}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-2 text-xs text-zinc-500">{appLogin ? t("loginYesHint") : hasLogin ? t("loginOffHint") : t("loginNoHint")}</p>
+                {appLogin && (
+                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                    {field(t("userName"), "userName", <input className={inputClass} autoComplete="off" value={userName} onChange={(e) => setUserName(e.target.value)} />, !hasLogin, hasLogin ? t("userNameHint") : t("userNameNewHint"))}
+                    {field(
+                      hasLogin ? t("newPassword") : t("password"),
+                      "password",
+                      <input type="password" className={inputClass} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />,
+                      !hasLogin,
+                      hasLogin ? t("newPasswordHint") : t("passwordHint"),
+                    )}
+                  </div>
                 )}
-              </div>
-            )}
-
-            {appLogin && (hasLogin || source === "new" || freeLogins.length === 0) && (
-              <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                {field(t("userName"), "userName", <input className={inputClass} autoComplete="off" value={userName} onChange={(e) => setUserName(e.target.value)} />, !hasLogin, t("userNameHint"))}
-                {field(
-                  hasLogin ? t("newPassword") : t("password"),
-                  "password",
-                  <input type="password" className={inputClass} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />,
-                  !hasLogin,
-                  hasLogin ? t("newPasswordHint") : t("passwordHint"),
-                )}
-              </div>
+              </>
             )}
           </>
         )}

@@ -699,6 +699,7 @@ test.describe("as manager, money", () => {
 
   test("a worker's salary is paid for a month, and a factory is paid against its factory order", async ({ page }) => {
     const worker = unique("Naveed");
+    await page.request.post("/api/workers/roles", { data: { name: "Driver", sortOrder: 10 } }); // may already be on the list
     const created = await page.request.post("/api/workers", { data: { name: worker, phone: randomPhone(), role: "Driver", monthlySalary: 32000 } });
     expect(created.ok()).toBeTruthy();
     await page.goto("/workers");
@@ -825,6 +826,31 @@ test("salesman commission: the admin adds a salesman with a login and a %, the c
   await expect(mp.getByText(/^Commission · .* · CP-\d{6}/)).toBeVisible();
   await expect(mp.getByRole("region", { name: `Pay ${fullName}` }).getByLabel(/^Commission to pay/)).toHaveValue("80"); // still owed
   await manager.close();
+});
+
+test.describe("as manager, staff roles", () => {
+  test.use({ storageState: stateFile("manager") });
+
+  test("a job role is added on the Staff page and offered for new staff without an app login", async ({ page }) => {
+    const role = unique("Polisher");
+    await page.goto("/workers");
+    await page.getByRole("button", { name: "Roles" }).click();
+    const roles = page.getByRole("region", { name: "Roles" });
+    await expect(roles.getByText("Salesman", { exact: true })).toBeVisible();
+    await roles.getByRole("button", { name: "Add role" }).click();
+    await page.getByLabel(/^Role name/).fill(role);
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(roles.getByText(role)).toBeVisible();
+    await roles.getByRole("button", { name: "Close" }).click();
+
+    await page.getByRole("button", { name: "Add staff member" }).click();
+    const form = page.getByRole("region", { name: "New staff member" });
+    await form.getByLabel(/^Role/).selectOption(role);
+    await form.getByLabel(/^Name/).fill(unique("Javed"));
+    await form.getByLabel(/^Phone/).fill(randomPhone());
+    await form.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText(role).filter({ visible: true }).first()).toBeVisible();
+  });
 });
 
 test.describe("as manager, printing", () => {

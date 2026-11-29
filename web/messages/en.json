@@ -684,7 +684,8 @@
     "moreThanOwed": "More than is owed",
     "adminOnly": "Only an Admin can change this",
     "unknownRole": "Pick a role from the list",
-    "nothingToPay": "Enter a salary or commission to pay"
+    "nothingToPay": "Enter a salary or commission to pay",
+    "noLoginForRole": "Only Salesman, Manager and Admin can have an app login"
   },
   "designEditor": {
     "newTitle": "New design",
@@ -994,7 +995,7 @@
     "phone": "Phone",
     "address": "Address",
     "role": "Role",
-    "roleHint": "e.g. Salesman, Loader, Carpenter, Driver",
+    "roleHint": "Salesman, Manager and Admin can use the app. Add other roles (Loader, Driver…) with the Roles button.",
     "salary": "Monthly salary",
     "joined": "Date of joining",
     "number": "No.",
@@ -1011,10 +1012,6 @@
     "loginYesHint": "They can sign in to the app. What they can do follows their role.",
     "loginNoHint": "No app access (e.g. loaders and drivers).",
     "loginOffHint": "Saving with No switches their login off. They can no longer sign in.",
-    "loginSource": "Which login",
-    "newLogin": "Create a new login",
-    "existingLogin": "Use an existing login",
-    "chooseLogin": "Select a login…",
     "userName": "Username",
     "userNameHint": "What they type to sign in: a name or their phone number.",
     "password": "Password",
@@ -1023,7 +1020,11 @@
     "newPasswordHint": "Leave empty to keep their current password.",
     "loginYesAs": "App login: Yes ({userName}).",
     "loginNo": "App login: No.",
-    "adminOnly": "Only an Admin can change app logins."
+    "adminOnly": "Only an Admin can change app logins.",
+    "roles": "Roles",
+    "withApp": "can use the app",
+    "noLoginForRole": "This role has no app login. Only Salesman, Manager and Admin can sign in.",
+    "userNameNewHint": "What they type to sign in: a name or their phone number. If they already have a login (made under Users & Roles), type that username: it is attached and gets this password."
   },
   "salary": {
     "pay": "Pay salary",
@@ -1154,5 +1155,17 @@
     "reverseTitle": "Reverse {number}",
     "reverseHint": "Use this for a commission payment entered by mistake. It stays on record, marked \"Reversed\".",
     "salaryReverseHint": "A salary paid by mistake is reversed from the Expenses page."
+  },
+  "jobRoles": {
+    "title": "Roles",
+    "add": "Add role",
+    "addTitle": "New role",
+    "editTitle": "Rename role",
+    "close": "Close",
+    "name": "Role name",
+    "example": "e.g. Loader",
+    "hint": "Salesman, Manager and Admin are the app's own roles: they decide what someone can do in the app. Add roles for staff who don't use the app, such as Loader, Driver or Carpenter. Renaming a role renames it for everyone who has it.",
+    "appRole": "App role",
+    "switchOffConfirm": "Switch off {name}? It won't be offered for new staff; people who have it keep it."
   }
 }

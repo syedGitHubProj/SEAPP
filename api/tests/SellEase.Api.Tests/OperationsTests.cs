@@ -63,11 +63,15 @@ public class OperationsTests(ApiFixture api)
         return (so, po);
     }
 
-    public static async Task<WorkerDto> NewWorkerAsync(HttpClient manager, string role = "Loader") =>
-        await ReadAsync<WorkerDto>(await manager.PostAsJsonAsync("/api/workers", new
+    public static async Task<WorkerDto> NewWorkerAsync(HttpClient manager, string role = "Loader")
+    {
+        // Job roles must be on the list; adding one that is already there is simply refused.
+        await manager.PostAsJsonAsync("/api/workers/roles", new { name = role, sortOrder = 10 });
+        return await ReadAsync<WorkerDto>(await manager.PostAsJsonAsync("/api/workers", new
         {
             name = ApiFixture.UniqueName("Rashid"), phone = "0300-1112223", address = "Model Town", role, monthlySalary = 35_000m, joinedOn = "2025-03-01",
         }), HttpStatusCode.Created);
+    }
 
     [Fact]
     public async Task Manager_keeps_a_list_of_workers_that_a_salesman_cannot_see()

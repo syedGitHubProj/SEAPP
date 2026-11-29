@@ -1,6 +1,6 @@
 "use client";
 
-import { Banknote, Pencil, Plus, RotateCcw } from "lucide-react";
+import { Banknote, ListChecks, Pencil, Plus, RotateCcw } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 import { ReasonForm, SaveForm } from "@/components/InlineForm";
@@ -13,12 +13,14 @@ import type { CommissionDto, ExpenseDto, PaymentMethod, WorkerDto } from "@/lib/
 import { parseAmount } from "@/lib/catalog";
 import { businessToday } from "@/lib/dates";
 import { useCan } from "@/lib/session";
+import { JobRoles } from "./JobRoles";
 import { StaffForm } from "./StaffForm";
 
 type Editing =
   | { mode: "add" }
   | { mode: "edit"; worker: WorkerDto }
   | { mode: "pay"; worker: WorkerDto }
+  | { mode: "roles" }
   | null;
 
 /**
@@ -46,12 +48,19 @@ export default function WorkersPage() {
         subtitle={t("subtitle")}
         actions={
           editing === null && (
-            <Button onClick={() => setEditing({ mode: "add" })}>
-              <Plus className="size-4" /> {t("add")}
-            </Button>
+            <span className="flex gap-2">
+              <Button variant="secondary" onClick={() => setEditing({ mode: "roles" })}>
+                <ListChecks className="size-4" /> {t("roles")}
+              </Button>
+              <Button onClick={() => setEditing({ mode: "add" })}>
+                <Plus className="size-4" /> {t("add")}
+              </Button>
+            </span>
           )
         }
       />
+
+      {editing?.mode === "roles" && <JobRoles onClose={() => setEditing(null)} onChanged={reload} />}
 
       {editing?.mode === "pay" && (
         <PayStaff
