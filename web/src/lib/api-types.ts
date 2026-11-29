@@ -308,6 +308,8 @@ export interface WorkerDto {
   commissionPercent: number | null;
   /** Commission earned and not yet paid. */
   commissionOwed: number;
+  /** Whether their app login is switched on. */
+  loginActive: boolean;
 }
 
 /** An app login a staff record can be linked to. */

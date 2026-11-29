@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using SellEase.Api.Auth;
 using SellEase.Api.Common;
@@ -19,11 +20,19 @@ public static class WorkerEndpoints
     public sealed record WorkerDto(
         Guid Id, string Number, string Name, string Phone, string? Address, string Role,
         decimal? MonthlySalary, DateOnly? JoinedOn, bool IsActive, uint Version,
-        Guid? UserId = null, string? UserName = null, decimal? CommissionPercent = null, decimal CommissionOwed = 0);
+        Guid? UserId = null, string? UserName = null, decimal? CommissionPercent = null, decimal CommissionOwed = 0,
+        bool LoginActive = false);
 
+    /// <summary>
+    /// <c>AppLogin</c>: null leaves their login as it is (what a Manager sends); false removes it (the
+    /// login is switched off); true gives them one: the existing login <c>UserId</c>, or a new one with
+    /// <c>UserName</c> and <c>Password</c>. For someone who already has a login, <c>UserName</c> and
+    /// <c>Password</c> (optional) change it. Only Admin may change logins.
+    /// </summary>
     public sealed record WorkerInput(
         string? Name, string? Phone, string? Address, string? Role, decimal? MonthlySalary, DateOnly? JoinedOn,
-        bool IsActive = true, uint Version = 0, Guid? UserId = null, decimal? CommissionPercent = null);
+        bool IsActive = true, uint Version = 0, Guid? UserId = null, decimal? CommissionPercent = null,
+        bool? AppLogin = null, string? UserName = null, string? Password = null);
 
     public sealed record LoginDto(Guid Id, string UserName, string FullName, string Role, Guid? StaffId);
 
@@ -50,11 +59,12 @@ public static class WorkerEndpoints
     private static async Task<List<WorkerDto>> ToDtosAsync(AppDbContext db, List<Worker> list)
     {
         var userIds = list.Where(w => w.UserId is not null).Select(w => w.UserId!.Value).ToArray();
-        var users = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.UserName!);
+        var users = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => new { u.UserName, u.IsActive });
         var owed = await OwedAsync(db);
         return list.Select(w => ToDto(w) with
         {
-            UserName = w.UserId is { } u ? users.GetValueOrDefault(u) : null,
+            UserName = w.UserId is { } u ? users.GetValueOrDefault(u)?.UserName : null,
+            LoginActive = w.UserId is { } l && users.TryGetValue(l, out var login) && login.IsActive,
             CommissionOwed = owed.GetValueOrDefault(w.Id),
         }).ToList();
     }
@@ -80,33 +90,38 @@ public static class WorkerEndpoints
             return users.Select(u => new LoginDto(u.Id, u.UserName!, u.FullName, roleOf.GetValueOrDefault(u.Id, ""), linked.TryGetValue(u.Id, out var s) ? s : null));
         });
 
-        group.MapPost("/", async (WorkerInput input, AppDbContext db, NumberSequences numbers) =>
-        {
-            if (await ValidateAsync(db, input, null) is { IsValid: false } v) return v.Problem();
-            var worker = new Worker { Number = await numbers.NextAsync(NumberSequences.Worker), Name = "", Phone = "", Role = "" };
-            Apply(worker, input);
-            db.Workers.Add(worker);
-            return await db.SaveOrConflictAsync() ?? Results.Created($"/api/workers/{worker.Id}", (await ToDtosAsync(db, [worker]))[0]);
-        });
-
-        group.MapPut("/{id:guid}", async (Guid id, WorkerInput input, AppDbContext db) =>
-        {
-            if (await ValidateAsync(db, input, id) is { IsValid: false } v) return v.Problem();
-            var worker = await db.Workers.FindAsync(id);
-            if (worker is null) return Results.NotFound();
-            db.ExpectVersion(worker, input.Version);
-            Apply(worker, input);
-            worker.IsActive = input.IsActive;
-            return await db.SaveOrConflictAsync() ?? Results.Ok((await ToDtosAsync(db, [worker]))[0]);
-        });
+        group.MapPost("/", SaveAsync);
+        group.MapPut("/{id:guid}", SaveAsync);
 
         group.MapGet("/{id:guid}/commission", CommissionAsync);
         group.MapPost("/{id:guid}/commission-payments", PayCommissionAsync);
         group.MapPost("/commission-payments/{paymentId:guid}/reverse", ReverseCommissionPaymentAsync);
     }
 
-    private static async Task<Validator> ValidateAsync(AppDbContext db, WorkerInput input, Guid? id)
+    /// <summary>The roles staff can have; with an app login it is also their role in the app.</summary>
+    public static readonly string[] StaffRoles = Roles.All;
+
+    private static bool IsAdmin(System.Security.Claims.ClaimsPrincipal user) => Permissions.RolesWith(Permissions.UsersManage).Any(user.IsInRole);
+
+    /// <summary>
+    /// Adds (no id) or changes (id) a staff member, and their app login when an Admin asks for it:
+    /// creates a new login, links an existing one, renames it, sets a new password, keeps its role and
+    /// name in step with the staff record, or switches it off. All in one save.
+    /// </summary>
+    private static async Task<IResult> SaveAsync(
+        Guid? id, WorkerInput input, AppDbContext db, NumberSequences numbers, UserManager<AppUser> userManager,
+        System.Security.Claims.ClaimsPrincipal principal, ICurrentUser me, AuditLog audit)
     {
+        Worker? worker = null;
+        if (id is not null)
+        {
+            worker = await db.Workers.FindAsync(id.Value);
+            if (worker is null) return Results.NotFound();
+        }
+        var admin = IsAdmin(principal);
+        var current = worker?.UserId;
+        var role = input.Role?.Trim();
+
         var v = new Validator()
             .Required("name", input.Name, 200)
             .Phone("phone", input.Phone)
@@ -114,25 +129,132 @@ public static class WorkerEndpoints
             .Required("role", input.Role, 50);
         if (input.MonthlySalary is { } salary) v.Money("monthlySalary", salary);
         if (input.CommissionPercent is { } pct && (pct < 0 || pct > 100 || pct != Math.Round(pct, 2))) v.Add("commissionPercent", "invalidPercent");
-        if (input.UserId is { } userId)
+
+        // What the login will be after this save.
+        var wantsLogin = input.AppLogin ?? current is not null;
+        var linkTo = input.AppLogin == true && input.UserId is { } existing && existing != current ? existing : (Guid?)null;
+        var createNew = input.AppLogin == true && current is null && linkTo is null;
+
+        // Only Admin changes logins, and a Manager can't change the role or switch off someone who has one.
+        var loginChange = input.AppLogin is not null && (input.AppLogin != (current is not null) || linkTo is not null
+            || !string.IsNullOrWhiteSpace(input.Password) || (input.UserName is not null && current is not null));
+        if (!admin)
         {
-            if (!await db.Users.AnyAsync(u => u.Id == userId)) v.Add("userId", "required");
-            else if (await db.Workers.AnyAsync(w => w.UserId == userId && w.Id != id)) v.Add("userId", "alreadyLinked");
+            if (loginChange) v.Add("appLogin", "adminOnly");
+            if (current is not null && worker!.Role != role) v.Add("role", "adminOnly");
+            if (current is not null && worker!.IsActive != input.IsActive) v.Add("isActive", "adminOnly");
         }
-        return v;
+        if (wantsLogin && role is not null && !StaffRoles.Contains(role)) v.Add("role", "unknownRole");
+        if (createNew)
+        {
+            if (string.IsNullOrWhiteSpace(input.UserName)) v.Add("userName", "required");
+            if (string.IsNullOrWhiteSpace(input.Password)) v.Add("password", "required");
+        }
+        if (linkTo is not null)
+        {
+            if (!await db.Users.AnyAsync(u => u.Id == linkTo)) v.Add("userId", "required");
+            else if (await db.Workers.AnyAsync(w => w.UserId == linkTo && w.Id != id)) v.Add("userId", "alreadyLinked");
+        }
+        // Your own login stays as it is here (role and access): change those in Users & Roles with another Admin.
+        var touchesSelf = (current is not null && current == me.Id) || linkTo == me.Id;
+        if (touchesSelf && (input.AppLogin == false || !input.IsActive || (worker is not null && worker.Role != role)))
+            v.Add("appLogin", "cannotChangeSelf");
+        if (!v.IsValid) return v.Problem();
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        if (worker is null)
+        {
+            worker = new Worker { Number = await numbers.NextAsync(NumberSequences.Worker), Name = "", Phone = "", Role = "" };
+            db.Workers.Add(worker);
+        }
+        else db.ExpectVersion(worker, input.Version);
+
+        worker.Name = input.Name!.Trim();
+        worker.Phone = input.Phone!.Trim();
+        worker.Address = Validator.Clean(input.Address);
+        worker.Role = role!;
+        worker.MonthlySalary = input.MonthlySalary;
+        worker.JoinedOn = input.JoinedOn;
+        worker.CommissionPercent = input.CommissionPercent;
+        worker.IsActive = input.IsActive;
+
+        if (admin && input.AppLogin is not null)
+        {
+            AppUser? user;
+            if (input.AppLogin == false)
+            {
+                // No app access any more: the login is switched off (kept for the records).
+                if (current is { } old && await userManager.FindByIdAsync(old.ToString()) is { } gone)
+                {
+                    gone.IsActive = false;
+                    await userManager.UpdateAsync(gone);
+                    await userManager.UpdateSecurityStampAsync(gone);
+                }
+                worker.UserId = null;
+                user = null;
+            }
+            else if (createNew)
+            {
+                var branch = await db.Branches.OrderBy(b => b.Code).FirstAsync();
+                user = new AppUser { UserName = UserNames.Normalize(input.UserName!), FullName = worker.Name, BranchId = branch.Id };
+                var created = await userManager.CreateAsync(user, input.Password!);
+                if (!created.Succeeded) return IdentityProblem(created);
+                worker.UserId = user.Id;
+            }
+            else
+            {
+                user = await userManager.FindByIdAsync((linkTo ?? current)!.Value.ToString());
+                if (user is null) return Results.NotFound();
+                worker.UserId = user.Id;
+                if (current is not null && linkTo is null)
+                {
+                    if (!string.IsNullOrWhiteSpace(input.UserName) && UserNames.Normalize(input.UserName) != user.UserName)
+                    {
+                        var renamed = await userManager.SetUserNameAsync(user, UserNames.Normalize(input.UserName));
+                        if (!renamed.Succeeded) return IdentityProblem(renamed);
+                    }
+                    if (!string.IsNullOrWhiteSpace(input.Password))
+                    {
+                        var token = await userManager.GeneratePasswordResetTokenAsync(user);
+                        var reset = await userManager.ResetPasswordAsync(user, token, input.Password);
+                        if (!reset.Succeeded) return IdentityProblem(reset);
+                        audit.Record("PasswordReset", nameof(AppUser), user.Id.ToString());
+                    }
+                }
+            }
+
+            if (user is not null)
+            {
+                // The login follows the staff record: name, role, and switched on or off with them.
+                user.FullName = worker.Name;
+                if (user.Id != me.Id) user.IsActive = worker.IsActive;
+                await userManager.UpdateAsync(user);
+                var roles = await userManager.GetRolesAsync(user);
+                if (user.Id != me.Id && !(roles.Count == 1 && roles[0] == worker.Role))
+                {
+                    await userManager.RemoveFromRolesAsync(user, roles);
+                    await userManager.AddToRoleAsync(user, worker.Role);
+                    await userManager.UpdateSecurityStampAsync(user);
+                    audit.Record("RoleAssigned", nameof(AppUser), user.Id.ToString(), new { role = worker.Role });
+                }
+            }
+        }
+        else if (worker.UserId is { } linked && await userManager.FindByIdAsync(linked.ToString()) is { } keep && keep.FullName != worker.Name)
+        {
+            keep.FullName = worker.Name; // names stay in step even when a Manager edits
+            await userManager.UpdateAsync(keep);
+        }
+
+        if (await db.SaveOrConflictAsync() is { } problem) return problem;
+        await tx.CommitAsync();
+        var dto = (await ToDtosAsync(db, [worker]))[0];
+        return id is null ? Results.Created($"/api/workers/{worker.Id}", dto) : Results.Ok(dto);
     }
 
-    private static void Apply(Worker w, WorkerInput input)
-    {
-        w.Name = input.Name!.Trim();
-        w.Phone = input.Phone!.Trim();
-        w.Address = Validator.Clean(input.Address);
-        w.Role = input.Role!.Trim();
-        w.MonthlySalary = input.MonthlySalary;
-        w.JoinedOn = input.JoinedOn;
-        w.UserId = input.UserId;
-        w.CommissionPercent = input.CommissionPercent;
-    }
+    private static IResult IdentityProblem(IdentityResult result) =>
+        Results.ValidationProblem(result.Errors
+            .GroupBy(e => e.Code.Contains("Password") ? "password" : e.Code.Contains("UserName") ? "userName" : "general")
+            .ToDictionary(g => g.Key, g => g.Select(e => e.Code).ToArray()));
 
     // ── Commission ─────────────────────────────────────────────────────────
 

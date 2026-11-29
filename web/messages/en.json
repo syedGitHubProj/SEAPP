@@ -61,7 +61,9 @@
     "remove": "Remove",
     "switchOff": "Switch off",
     "switchOn": "Switch on",
-    "close": "Close"
+    "close": "Close",
+    "yes": "Yes",
+    "no": "No"
   },
   "orderStatus": {
     "draft": "Draft",
@@ -679,7 +681,9 @@
     "moreThanOrder": "More than is left to pay on this factory order",
     "alreadyLinked": "Already linked to another staff member",
     "invalidPercent": "Enter a percentage from 0 to 100",
-    "moreThanOwed": "More than is owed"
+    "moreThanOwed": "More than is owed",
+    "adminOnly": "Only an Admin can change this",
+    "unknownRole": "Pick a role from the list"
   },
   "designEditor": {
     "newTitle": "New design",
@@ -997,15 +1001,29 @@
     "showInactive": "Show switched-off staff",
     "switchOffConfirm": "Switch off {name}? They won't be offered for new deliveries.",
     "help": "Salaries and commission are seen only by Managers and Admin. Pay salaries with the money button; commission with the hand button.",
-    "login": "App login",
-    "loginHint": "Only for staff who use the app (e.g. a Salesman). Leave empty for loaders and drivers.",
-    "noLogin": "No app login",
-    "noLoginShort": "No login",
+    "noLoginShort": "No",
     "commission": "Commission %",
     "commissionHint": "For salesmen: earned on each Sale Order they take, once it is delivered and fully paid. e.g. 2",
     "commissionShort": "Commission",
     "owed": "Owed",
-    "commissionFor": "Commission for {name}"
+    "commissionFor": "Commission for {name}",
+    "appLogin": "App login",
+    "loginYesHint": "They can sign in to the app. What they can do follows their role.",
+    "loginNoHint": "No app access (e.g. loaders and drivers).",
+    "loginOffHint": "Saving with No switches their login off. They can no longer sign in.",
+    "loginSource": "Which login",
+    "newLogin": "Create a new login",
+    "existingLogin": "Use an existing login",
+    "chooseLogin": "Select a login…",
+    "userName": "Username",
+    "userNameHint": "What they type to sign in: a name or their phone number.",
+    "password": "Password",
+    "passwordHint": "At least 8 characters. Give it to them privately.",
+    "newPassword": "New password",
+    "newPasswordHint": "Leave empty to keep their current password.",
+    "loginYesAs": "App login: Yes ({userName}).",
+    "loginNo": "App login: No.",
+    "adminOnly": "Only an Admin can change app logins."
   },
   "salary": {
     "pay": "Pay salary",

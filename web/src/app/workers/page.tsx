@@ -5,15 +5,15 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 import { ReasonForm, SaveForm } from "@/components/InlineForm";
 import { PaymentMethodPicker } from "@/components/PaymentMethodPicker";
-import { QuickAddForm } from "@/components/QuickAddForm";
 import { ResponsiveTable } from "@/components/ResponsiveTable";
 import { SwitchActiveButton } from "@/components/SwitchActiveButton";
 import { Badge, Button, Card, LoadState, Money, PageHeader, PrototypeNote } from "@/components/ui";
 import { api, errorKey, useApiQuery } from "@/lib/api";
-import type { CommissionDto, ExpenseDto, PaymentMethod, StaffLoginDto, WorkerDto } from "@/lib/api-types";
+import type { CommissionDto, ExpenseDto, PaymentMethod, WorkerDto } from "@/lib/api-types";
 import { parseAmount } from "@/lib/catalog";
 import { businessToday } from "@/lib/dates";
 import { useCan } from "@/lib/session";
+import { StaffForm } from "./StaffForm";
 
 type Editing =
   | { mode: "add" }
@@ -37,43 +37,8 @@ export default function WorkersPage() {
   const [editing, setEditing] = useState<Editing>(null);
   const [problem, setProblem] = useState<unknown>(null);
   const { data, error, loading, reload } = useApiQuery<WorkerDto[]>(canEdit ? `/api/workers${showInactive ? "?includeInactive=true" : ""}` : null);
-  const logins = useApiQuery<StaffLoginDto[]>(canEdit ? "/api/workers/logins" : null).data ?? [];
 
   if (!canEdit) return <Card className="p-6 text-center text-sm text-zinc-600">{te("notAllowed")}</Card>;
-
-  const fields = [
-    { name: "name", label: t("name"), required: true, autoComplete: "off" },
-    { name: "phone", label: t("phone"), required: true, inputMode: "tel" as const, placeholder: "03xx-xxxxxxx" },
-    { name: "role", label: t("role"), required: true, hint: t("roleHint") },
-    { name: "address", label: t("address") },
-    { name: "monthlySalary", label: t("salary"), inputMode: "numeric" as const },
-    { name: "joinedOn", label: t("joined"), type: "date" as const },
-    {
-      name: "userId",
-      label: t("login"),
-      hint: t("loginHint"),
-      // A login can belong to one staff record: offer the free ones, and this person's own.
-      options: [
-        { value: "", label: t("noLogin") },
-        ...logins
-          .filter((l) => l.staffId === null || (editing?.mode === "edit" && l.staffId === editing.worker.id))
-          .map((l) => ({ value: l.id, label: `${l.fullName} (${l.userName}) · ${l.role}` })),
-      ],
-    },
-    { name: "commissionPercent", label: t("commission"), inputMode: "numeric" as const, hint: t("commissionHint") },
-  ];
-  const toInput = (v: Record<string, string>) => ({
-    name: v.name,
-    phone: v.phone,
-    role: v.role,
-    address: v.address,
-    // A typed salary that isn't an amount goes as -1, so the API reports it next to the field.
-    monthlySalary: v.monthlySalary ? parseAmount(v.monthlySalary) ?? -1 : null,
-    joinedOn: v.joinedOn || null,
-    userId: v.userId || null,
-    // A typed percentage that isn't a number goes as -1, so the API reports it next to the field.
-    commissionPercent: v.commissionPercent ? (Number.isFinite(Number(v.commissionPercent)) ? Number(v.commissionPercent) : -1) : null,
-  });
 
   return (
     <>
@@ -103,31 +68,10 @@ export default function WorkersPage() {
       )}
 
       {(editing?.mode === "add" || editing?.mode === "edit") && (
-        <QuickAddForm
-          key={editing.mode === "edit" ? `${editing.worker.id}-${logins.length}` : `add-${logins.length}`}
-          title={editing.mode === "edit" ? t("editTitle") : t("addTitle")}
-          fields={fields}
-          initial={
-            editing.mode === "edit"
-              ? {
-                  name: editing.worker.name,
-                  phone: editing.worker.phone,
-                  role: editing.worker.role,
-                  address: editing.worker.address ?? "",
-                  monthlySalary: editing.worker.monthlySalary === null ? "" : String(editing.worker.monthlySalary),
-                  joinedOn: editing.worker.joinedOn ?? "",
-                  userId: editing.worker.userId ?? "",
-                  commissionPercent: editing.worker.commissionPercent === null ? "" : String(editing.worker.commissionPercent),
-                }
-              : {}
-          }
-          onSave={async (v) => {
-            if (editing.mode === "edit") {
-              const w = editing.worker;
-              await api(`/api/workers/${w.id}`, { method: "PUT", json: { ...toInput(v), isActive: w.isActive, version: w.version } });
-            } else {
-              await api("/api/workers", { method: "POST", json: toInput(v) });
-            }
+        <StaffForm
+          key={editing.mode === "edit" ? editing.worker.id : "add"}
+          worker={editing.mode === "edit" ? editing.worker : null}
+          onDone={() => {
             setEditing(null);
             reload();
           }}
@@ -166,7 +110,16 @@ export default function WorkersPage() {
             },
             { key: "number", label: t("number"), render: (w) => <span className="text-zinc-600">{w.number}</span> },
             { key: "role", label: t("role"), render: (w) => w.role },
-            { key: "login", label: t("login"), render: (w) => w.userName ?? <span className="text-zinc-500">{t("noLoginShort")}</span> },
+            {
+              key: "login",
+              label: t("appLogin"),
+              render: (w) =>
+                w.userName ? (
+                  <span className={w.loginActive ? "" : "text-zinc-400 line-through"}>{w.userName}</span>
+                ) : (
+                  <span className="text-zinc-500">{t("noLoginShort")}</span>
+                ),
+            },
             {
               key: "commission",
               label: t("commissionShort"),

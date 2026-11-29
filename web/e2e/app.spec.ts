@@ -571,7 +571,9 @@ test.describe("as manager, receiving and delivery", () => {
     await page.getByRole("button", { name: "Add staff member" }).click();
     await page.getByLabel(/^Name/).fill(worker);
     await page.getByLabel(/^Phone/).fill(randomPhone());
-    await page.getByLabel(/^Role/).fill("Loader");
+    await page.getByLabel(/^Role/).selectOption("Salesman");
+    // A Manager sees the app login but only an Admin can change it.
+    await expect(page.getByText("Only an Admin can change app logins.")).toBeVisible();
     await page.getByLabel(/^Monthly salary/).fill("30,000");
     await page.getByLabel(/^Date of joining/).fill("2025-03-01");
     await page.getByRole("button", { name: "Save" }).click();
@@ -624,7 +626,7 @@ test.describe("as manager, receiving and delivery", () => {
     await page.getByRole("checkbox", { name: new RegExp(worker) }).check();
     await page.getByRole("button", { name: "Schedule delivery" }).click();
     await expect(page.getByRole("heading", { name: /^Delivery DL-\d{6}$/ })).toBeVisible();
-    await expect(page.getByText(`${worker} · Loader`, { exact: false })).toBeVisible();
+    await expect(page.getByText(`${worker} · Salesman`, { exact: false })).toBeVisible();
     await expect(page.getByText("Rs. 44,000").first()).toBeVisible();
 
     // Delivered: the receiver's name, a proof photo, and the balance collected.
@@ -770,27 +772,33 @@ test("a salesman opens the invoice for their Sale Order as a PDF", async ({ page
   expect((await response.body()).subarray(0, 4).toString()).toBe("%PDF");
 });
 
-test("salesman commission: a manager links the login and sets the %, the completed order earns it, and it is paid", async ({ browser }) => {
-  // A new salesman login (made by the admin).
+test("salesman commission: the admin adds a salesman with a login and a %, the completed order earns it, and it is paid", async ({ browser }) => {
+  // The admin adds the salesman on the Staff page, giving them a login there.
   const admin = await browser.newContext({ storageState: stateFile("admin") });
+  const ap = await admin.newPage();
   const userName = `ali${Date.now().toString(36)}`;
   const fullName = unique("Ali Commission");
-  const made = await admin.request.post("/api/admin/users", { data: { userName, fullName, role: "Salesman", password: devPassword() } });
-  expect(made.ok()).toBeTruthy();
+  await ap.goto("/workers");
+  await expect(ap.getByRole("heading", { name: "Staff", level: 1 })).toBeVisible();
+  await ap.getByRole("button", { name: "Add staff member" }).click();
+  const form = ap.getByRole("region", { name: "New staff member" });
+  await form.getByLabel(/^Name/).fill(fullName);
+  await form.getByLabel(/^Phone/).fill(randomPhone());
+  await expect(form.getByLabel(/^Role/)).toHaveValue("Salesman");
+  await form.getByLabel(/^Commission %/).fill("2");
+  await form.getByRole("radio", { name: "Yes" }).click();
+  const radios = form.getByRole("radio", { name: "Create a new login" });
+  if (await radios.count()) await radios.check();
+  const save = form.getByRole("button", { name: "Save" });
+  await expect(save).toBeDisabled(); // a username and password are needed
+  await form.getByLabel(/^Username/).fill(userName);
+  await form.getByLabel(/^Password/).fill(devPassword());
+  await save.click();
+  await expect(ap.getByText(userName).filter({ visible: true })).toBeVisible();
   await admin.close();
 
   const manager = await browser.newContext({ storageState: stateFile("manager") });
   const mp = await manager.newPage();
-  await mp.goto("/workers");
-  await expect(mp.getByRole("heading", { name: "Staff", level: 1 })).toBeVisible();
-  await mp.getByRole("button", { name: "Add staff member" }).click();
-  await mp.getByLabel(/^Name/).fill(fullName);
-  await mp.getByLabel(/^Phone/).fill(randomPhone());
-  await mp.getByLabel(/^Role/).fill("Salesman");
-  await mp.getByLabel(/^App login/).selectOption({ label: `${fullName} (${userName}) · Salesman` });
-  await mp.getByLabel(/^Commission %/).fill("2");
-  await mp.getByRole("button", { name: "Save" }).click();
-  await expect(mp.getByText(userName).filter({ visible: true })).toBeVisible();
 
   // The salesman takes an order paid in full; the manager completes it.
   const salesman = await browser.newContext({ storageState: { cookies: [], origins: [] } });

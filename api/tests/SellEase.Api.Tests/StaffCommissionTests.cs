@@ -21,10 +21,10 @@ public class StaffCommissionTests(ApiFixture api)
     {
         var userName = ApiFixture.UniqueName("ali");
         var user = await api.CreateUserAsync(userName, Roles.Salesman);
-        var manager = await Books.ManagerAsync();
-        var staff = await OperationsTests.ReadAsync<WorkerDto>(await manager.PostAsJsonAsync("/api/workers", new
+        var admin = await api.SignInAsync(ApiFixture.AdminUser);
+        var staff = await OperationsTests.ReadAsync<WorkerDto>(await admin.PostAsJsonAsync("/api/workers", new
         {
-            name = "Ali Hassan", phone = "0300-1112223", role = "Salesman", monthlySalary = 40_000m, userId = user.Id, commissionPercent = percent,
+            name = "Ali Hassan", phone = "0300-1112223", role = "Salesman", monthlySalary = 40_000m, appLogin = true, userId = user.Id, commissionPercent = percent,
         }), HttpStatusCode.Created);
         return (await api.SignInAsync(userName), staff);
     }
@@ -68,10 +68,92 @@ public class StaffCommissionTests(ApiFixture api)
         var logins = await manager.GetFromJsonAsync<List<LoginDto>>("/api/workers/logins");
         Assert.Equal(staff.Id, Assert.Single(logins!, l => l.Id == staff.UserId).StaffId);
 
-        var again = await manager.PostAsJsonAsync("/api/workers", new { name = "Copy", phone = "0300-1112224", role = "Salesman", userId = staff.UserId });
+        var admin = await api.SignInAsync(ApiFixture.AdminUser);
+        var again = await admin.PostAsJsonAsync("/api/workers", new { name = "Copy", phone = "0300-1112224", role = "Salesman", appLogin = true, userId = staff.UserId });
         Assert.Contains("alreadyLinked", await again.Content.ReadAsStringAsync());
         var badPercent = await manager.PostAsJsonAsync("/api/workers", new { name = "Copy", phone = "0300-1112224", role = "Salesman", commissionPercent = 120m });
         Assert.Contains("invalidPercent", await badPercent.Content.ReadAsStringAsync());
+    }
+
+    private static object StaffBody(WorkerDto w, object? extra = null)
+    {
+        var body = new Dictionary<string, object?>
+        {
+            ["name"] = w.Name, ["phone"] = w.Phone, ["address"] = w.Address, ["role"] = w.Role, ["monthlySalary"] = w.MonthlySalary,
+            ["joinedOn"] = w.JoinedOn, ["isActive"] = w.IsActive, ["version"] = w.Version, ["commissionPercent"] = w.CommissionPercent,
+        };
+        if (extra is not null)
+            foreach (var p in extra.GetType().GetProperties()) body[p.Name] = p.GetValue(extra);
+        return body;
+    }
+
+    [Fact]
+    public async Task Admin_adds_a_staff_member_with_a_new_login_who_can_then_sign_in()
+    {
+        var admin = await api.SignInAsync(ApiFixture.AdminUser);
+        var userName = ApiFixture.UniqueName("omer");
+        var created = await OperationsTests.ReadAsync<WorkerDto>(await admin.PostAsJsonAsync("/api/workers", new
+        {
+            name = "Omer Hussain", phone = "0300-5556667", role = "Salesman", appLogin = true, userName, password = ApiFixture.Password, commissionPercent = 2m,
+        }), HttpStatusCode.Created);
+        Assert.Equal(userName, created.UserName);
+        Assert.True(created.LoginActive);
+
+        var salesman = await api.SignInAsync(userName);
+        Assert.Equal(HttpStatusCode.Forbidden, (await salesman.GetAsync("/api/workers")).StatusCode); // a salesman, not a manager
+
+        // Made a Manager: the login's role follows.
+        var promoted = await OperationsTests.ReadAsync<WorkerDto>(await admin.PutAsJsonAsync($"/api/workers/{created.Id}", StaffBody(created, new { role = "Manager", appLogin = true })));
+        Assert.Equal("Manager", promoted.Role);
+        Assert.Equal(HttpStatusCode.OK, (await (await api.SignInAsync(userName)).GetAsync("/api/workers")).StatusCode);
+
+        // A new password set from the staff page works.
+        var newPassword = "new-" + Guid.NewGuid().ToString("N")[..10];
+        await OperationsTests.ReadAsync<WorkerDto>(await admin.PutAsJsonAsync($"/api/workers/{created.Id}", StaffBody(promoted, new { appLogin = true, password = newPassword })));
+        await api.SignInAsync(userName, newPassword);
+
+        // App login → No: the login is switched off.
+        var latest = (await admin.GetFromJsonAsync<List<WorkerDto>>("/api/workers"))!.Single(w => w.Id == created.Id);
+        var removed = await OperationsTests.ReadAsync<WorkerDto>(await admin.PutAsJsonAsync($"/api/workers/{created.Id}", StaffBody(latest, new { appLogin = false })));
+        Assert.Null(removed.UserId);
+        var refused = await api.Factory.CreateClient().PostAsJsonAsync("/api/auth/sign-in", new { userName, password = newPassword });
+        Assert.NotEqual(HttpStatusCode.OK, refused.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_new_login_needs_a_username_and_password_and_a_role_from_the_list()
+    {
+        var admin = await api.SignInAsync(ApiFixture.AdminUser);
+        var missing = await admin.PostAsJsonAsync("/api/workers", new { name = "X", phone = "0300-5556668", role = "Salesman", appLogin = true });
+        var errors = await missing.Content.ReadAsStringAsync();
+        Assert.Contains("userName", errors);
+        Assert.Contains("password", errors);
+        var badRole = await admin.PostAsJsonAsync("/api/workers", new { name = "X", phone = "0300-5556668", role = "Loader", appLogin = true, userName = ApiFixture.UniqueName("x"), password = ApiFixture.Password });
+        Assert.Contains("unknownRole", await badRole.Content.ReadAsStringAsync());
+        var taken = await admin.PostAsJsonAsync("/api/workers", new { name = "X", phone = "0300-5556668", role = "Salesman", appLogin = true, userName = ApiFixture.ManagerUser, password = ApiFixture.Password });
+        Assert.Contains("DuplicateUserName", await taken.Content.ReadAsStringAsync());
+        // Nothing half-saved: no staff record named X with a login appeared.
+        Assert.Equal(0, await api.WithDbAsync(db => db.Workers.CountAsync(w => w.Name == "X" && w.UserId != null)));
+    }
+
+    [Fact]
+    public async Task A_manager_adds_staff_without_login_but_cannot_give_or_change_logins()
+    {
+        var manager = await Books.ManagerAsync();
+        var loader = await OperationsTests.ReadAsync<WorkerDto>(await manager.PostAsJsonAsync("/api/workers",
+            new { name = "Rashid", phone = "0300-5556669", role = "Salesman", monthlySalary = 30_000m }), HttpStatusCode.Created);
+        Assert.Null(loader.UserId);
+
+        var giveLogin = await manager.PutAsJsonAsync($"/api/workers/{loader.Id}", StaffBody(loader, new { appLogin = true, userName = ApiFixture.UniqueName("r"), password = ApiFixture.Password }));
+        Assert.Contains("adminOnly", await giveLogin.Content.ReadAsStringAsync());
+
+        // A salesman with a login: the manager may change the salary, not the role or switch them off.
+        var (_, staff) = await SalesmanWithCommissionAsync(2m);
+        var raised = await OperationsTests.ReadAsync<WorkerDto>(await manager.PutAsJsonAsync($"/api/workers/{staff.Id}", StaffBody(staff, new { monthlySalary = 45_000m })));
+        Assert.Equal(45_000m, raised.MonthlySalary);
+        Assert.NotNull(raised.UserId);
+        Assert.Contains("adminOnly", await (await manager.PutAsJsonAsync($"/api/workers/{staff.Id}", StaffBody(raised, new { role = "Admin" }))).Content.ReadAsStringAsync());
+        Assert.Contains("adminOnly", await (await manager.PutAsJsonAsync($"/api/workers/{staff.Id}", StaffBody(raised, new { isActive = false }))).Content.ReadAsStringAsync());
     }
 
     [Fact]
