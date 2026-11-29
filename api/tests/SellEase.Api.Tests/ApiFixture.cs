@@ -63,7 +63,9 @@ public sealed class ApiFixture : IAsyncLifetime
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
         var branch = await db.Branches.FirstAsync();
-        var user = new AppUser { UserName = userName, FullName = $"Test {role}", BranchId = branch.Id };
+        // Stored the way the app stores it: a phone-like name (e.g. "0300-12345678") keeps only its digits,
+        // which is what sign-in looks up.
+        var user = new AppUser { UserName = UserNames.Normalize(userName), FullName = $"Test {role}", BranchId = branch.Id };
         var result = await users.CreateAsync(user, Password);
         Assert.True(result.Succeeded, string.Join("; ", result.Errors.Select(e => e.Code)));
         await users.AddToRoleAsync(user, role);

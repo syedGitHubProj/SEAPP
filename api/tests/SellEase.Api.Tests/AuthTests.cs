@@ -7,6 +7,17 @@ namespace SellEase.Api.Tests;
 [Collection(ApiCollection.Name)]
 public class AuthTests(ApiFixture api)
 {
+    [Fact]
+    public async Task A_staff_member_named_by_phone_number_signs_in_however_the_number_is_typed()
+    {
+        var digits = Random.Shared.Next(10_000_000, 99_999_999).ToString();
+        await api.CreateUserAsync($"0300-{digits}", Roles.Salesman);
+
+        await api.SignInAsync($"0300-{digits}");
+        await api.SignInAsync($"0300{digits}");
+        await api.SignInAsync($" 0300 {digits[..4]} {digits[4..]} ");
+    }
+
     private sealed record Me(Guid Id, string UserName, string FullName, string Role, string[] Permissions);
     private sealed record ErrorBody(string Error);
 
