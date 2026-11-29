@@ -40,7 +40,13 @@ public static class ReportEndpoints
     public sealed record OrderProfitRow(string Number, DateOnly DeliveredOn, string Customer, decimal Selling, decimal FactoryCost, decimal DirectExpenses, decimal Profit, decimal MarginPct);
     public sealed record OrderProfitDto(DateOnly From, DateOnly To, OrderProfitRow[] Rows, decimal Selling, decimal FactoryCost, decimal DirectExpenses, decimal Profit);
 
-    public sealed record SummaryDto(decimal SalesThisWeek, decimal CollectionsThisWeek, decimal NetProfitThisMonth, decimal Receivables, decimal Payables, decimal CashToday);
+    public sealed record SummaryDto(decimal SalesThisWeek, decimal CollectionsThisWeek, decimal NetProfitThisMonth, decimal Receivables, decimal Payables, decimal CashToday,
+        decimal CommissionOwed = 0);
+
+    public sealed record CommissionOrderRow(string SaleOrderNumber, DateOnly EarnedOn, decimal OrderTotal, decimal Percent, decimal Amount, decimal Outstanding);
+    public sealed record CommissionSalesmanRow(
+        Guid StaffId, string Name, decimal? Percent, decimal EarnedInPeriod, decimal PaidInPeriod, decimal OwedNow, CommissionOrderRow[] Orders);
+    public sealed record CommissionReportDto(DateOnly From, DateOnly To, CommissionSalesmanRow[] Rows, decimal EarnedInPeriod, decimal PaidInPeriod, decimal OwedNow);
 
     private static string Camel(Enum value) => JsonNamingPolicy.CamelCase.ConvertName(value.ToString());
 
@@ -65,6 +71,7 @@ public static class ReportEndpoints
         group.MapGet("/receivables", (AppDbContext db) => ReceivablesAsync(db));
         group.MapGet("/payables", (AppDbContext db, Ledger ledger) => PayablesAsync(db, ledger));
         group.MapGet("/order-profit", (AppDbContext db, DateOnly? from, DateOnly? to) => OrderProfitAsync(db, from, to));
+        group.MapGet("/commission", (AppDbContext db, DateOnly? from, DateOnly? to) => CommissionAsync(db, from, to));
         group.MapGet("/summary", SummaryAsync);
         group.MapGet("/{name}/export", ReportExports.ExportAsync);
     }
@@ -221,6 +228,41 @@ public static class ReportEndpoints
         return new OrderProfitDto(start, end, rows, rows.Sum(r => r.Selling), rows.Sum(r => r.FactoryCost), rows.Sum(r => r.DirectExpenses), rows.Sum(r => r.Profit));
     }
 
+    /// <summary>
+    /// Salesmen's commission: per salesman, what was earned and paid in the period, and what is owed now
+    /// (whatever the dates), with each order earned in the period and what is still outstanding on it.
+    /// Payments settle the oldest orders first.
+    /// </summary>
+    public static async Task<CommissionReportDto> CommissionAsync(AppDbContext db, DateOnly? from, DateOnly? to)
+    {
+        var (start, end) = PeriodOf(from, to);
+        var earned = await db.SalesCommissions.AsNoTracking()
+            .Join(db.SaleOrders, c => c.SaleOrderId, o => o.Id, (c, o) => new { c.WorkerId, o.Number, c.EarnedOn, c.BaseAmount, c.Percent, c.Amount, c.CreatedAt })
+            .OrderBy(c => c.CreatedAt).ToListAsync();
+        var payments = await db.CommissionPayments.AsNoTracking().Where(p => p.ReversedAt == null).ToListAsync();
+        var staffIds = earned.Select(e => e.WorkerId).Concat(payments.Select(p => p.WorkerId)).Distinct().ToArray();
+        var staff = await db.Workers.AsNoTracking().Where(w => staffIds.Contains(w.Id) || w.CommissionPercent != null).OrderBy(w => w.Name).ToListAsync();
+
+        var rows = staff.Select(w =>
+        {
+            var mine = earned.Where(e => e.WorkerId == w.Id).ToList();
+            var paid = payments.Where(p => p.WorkerId == w.Id).ToList();
+            var toSettle = paid.Sum(p => p.Amount);
+            var orders = new List<CommissionOrderRow>();
+            foreach (var e in mine)
+            {
+                var settled = Math.Min(toSettle, e.Amount);
+                toSettle -= settled;
+                if (e.EarnedOn >= start && e.EarnedOn <= end)
+                    orders.Add(new CommissionOrderRow(e.Number, e.EarnedOn, e.BaseAmount, e.Percent, e.Amount, e.Amount - settled));
+            }
+            return new CommissionSalesmanRow(w.Id, w.Name, w.CommissionPercent,
+                orders.Sum(o => o.Amount), paid.Where(p => p.Date >= start && p.Date <= end).Sum(p => p.Amount),
+                mine.Sum(e => e.Amount) - paid.Sum(p => p.Amount), orders.AsEnumerable().Reverse().ToArray());
+        }).ToArray();
+        return new CommissionReportDto(start, end, rows, rows.Sum(r => r.EarnedInPeriod), rows.Sum(r => r.PaidInPeriod), rows.Sum(r => r.OwedNow));
+    }
+
     /// <summary>The dashboards' figures: this week (Monday to Sunday), this month, and now.</summary>
     private static async Task<SummaryDto> SummaryAsync(AppDbContext db, Ledger ledger)
     {
@@ -233,6 +275,7 @@ public static class ReportEndpoints
         var cashId = await ledger.IdOfAsync(Accounts.Cash);
         var cash = await db.JournalLines.Where(l => l.AccountId == cashId)
             .Join(db.JournalEntries.Where(e => e.Date <= today), l => l.JournalEntryId, e => e.Id, (l, e) => l.Debit - l.Credit).SumAsync();
-        return new SummaryDto(sales.OrdersTotal, sales.Collections, pnl.NetOperatingProfit, receivables.Total, payables.TotalOwed, cash);
+        var commission = await CommissionAsync(db, today, today);
+        return new SummaryDto(sales.OrdersTotal, sales.Collections, pnl.NetOperatingProfit, receivables.Total, payables.TotalOwed, cash, commission.OwedNow);
     }
 }

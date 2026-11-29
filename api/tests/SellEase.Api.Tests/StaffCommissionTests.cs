@@ -299,6 +299,33 @@ public class StaffCommissionTests(ApiFixture api)
         Assert.Contains(book.Movements, m => m.Account == "bank" && m.Out == 2_500m && m.Description.Contains("commission"));
     }
 
+    private sealed record ReportOrder(string SaleOrderNumber, DateOnly EarnedOn, decimal OrderTotal, decimal Percent, decimal Amount, decimal Outstanding);
+    private sealed record ReportSalesman(Guid StaffId, string Name, decimal? Percent, decimal EarnedInPeriod, decimal PaidInPeriod, decimal OwedNow, ReportOrder[] Orders);
+    private sealed record CommissionReport(DateOnly From, DateOnly To, ReportSalesman[] Rows, decimal EarnedInPeriod, decimal PaidInPeriod, decimal OwedNow);
+
+    [Fact]
+    public async Task The_commission_report_lists_every_salesman_with_what_is_owed()
+    {
+        var (salesman, staff) = await SalesmanWithCommissionAsync(2m);
+        var (_, idle) = await SalesmanWithCommissionAsync(3m); // nothing earned yet: still listed, at zero
+        var so = await Books.OrderAsync(salesman, 100_000, advance: 100_000);
+        await DeliverAsync(so);
+        var manager = await Books.ManagerAsync();
+        await manager.PostAsJsonAsync($"/api/workers/{staff.Id}/pay", new { month = "2026-11-01", salary = 0m, commission = 500m, method = "cash" });
+
+        var report = await manager.GetFromJsonAsync<CommissionReport>("/api/reports/commission");
+        var row = Assert.Single(report!.Rows, r => r.StaffId == staff.Id);
+        Assert.Equal(2_000m, row.EarnedInPeriod);
+        Assert.Equal(500m, row.PaidInPeriod);
+        Assert.Equal(1_500m, row.OwedNow);
+        Assert.Equal(1_500m, Assert.Single(row.Orders).Outstanding);
+        var zero = Assert.Single(report.Rows, r => r.StaffId == idle.Id);
+        Assert.Equal(0m, zero.OwedNow);
+
+        var summary = await manager.GetFromJsonAsync<SummaryDto>("/api/reports/summary");
+        Assert.True(summary!.CommissionOwed >= 1_500m);
+    }
+
     [Fact]
     public async Task No_commission_without_a_percentage()
     {

@@ -95,12 +95,12 @@ public static class SaleOrderEndpoints
         group.MapPost("/", CreateAsync);
         group.MapPost("/{number}/payments", TakePaymentAsync);
         // The customer's invoice (a Salesman, only for their own Sale Orders). Agreed prices only.
-        group.MapGet("/{number}/invoice", async (string number, AppDbContext db, ClaimsPrincipal user, ICurrentUser me) =>
+        group.MapGet("/{number}/invoice", async (string number, bool? download, AppDbContext db, ClaimsPrincipal user, ICurrentUser me, HttpContext http) =>
         {
             if (await FindAsync(db, number, user, me) is not { } o) return Results.NotFound();
             var settings = await db.Settings.AsNoTracking().SingleAsync();
             var pdf = Reports.InvoicePdf.Build(settings, await ToDtoAsync(db, o, prices: false));
-            return Results.File(pdf, "application/pdf", $"Invoice-{o.Number}.pdf");
+            return Reports.ReportExports.Pdf(http, pdf, $"Invoice-{o.Number}.pdf", download == true);
         });
 
         manage.MapPost("/{number}/refunds", RefundAsync);

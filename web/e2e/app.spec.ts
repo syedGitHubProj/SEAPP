@@ -352,6 +352,8 @@ test.describe("as manager", () => {
   test("sees the dashboard and finance pages", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Showroom manager" })).toBeVisible();
+    await page.getByRole("link", { name: /Commission owed to salesmen/ }).click();
+    await expect(page.getByRole("button", { name: "Commission", exact: true })).toHaveAttribute("aria-pressed", "true");
     await page.goto("/finance/cash-book");
     await expect(page.getByTestId("closing-cash")).toContainText("Rs.");
     await page.goto("/reports/profit-loss");
@@ -750,7 +752,7 @@ test.describe("as manager, reports", () => {
     await expect(page.getByText("Both sides match.")).toBeVisible();
     await expect(page.getByText("Profit to date").first()).toBeVisible();
 
-    for (const report of ["Sales", "Purchases", "Customers owe", "Owed to factories", "Profit per order"]) {
+    for (const report of ["Sales", "Purchases", "Customers owe", "Owed to factories", "Commission", "Profit per order"]) {
       await page.getByRole("button", { name: report, exact: true }).click();
       await expect(page.getByRole("button", { name: report, exact: true })).toHaveAttribute("aria-pressed", "true");
     }
@@ -764,15 +766,27 @@ test.describe("as manager, reports", () => {
   });
 });
 
-test("a salesman opens the invoice for their Sale Order as a PDF", async ({ page }) => {
+/** On a PDF preview screen: the PDF shows in the page, and Download PDF saves it. */
+async function expectPdfPreview(page: Page, title: string, fileName: string) {
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  const frame = page.locator(`iframe[title="${title}"]`);
+  await expect(frame).toBeVisible();
+  const shown = await page.request.get((await frame.getAttribute("src"))!);
+  expect(shown.headers()["content-type"]).toContain("application/pdf");
+  expect(shown.headers()["content-disposition"]).toContain("inline");
+  expect((await shown.body()).subarray(0, 4).toString()).toBe("%PDF");
+  const download = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Download PDF" }).click();
+  expect((await download).suggestedFilename()).toBe(fileName);
+}
+
+test("a salesman views the invoice for their Sale Order on screen, then downloads it", async ({ page }) => {
   const number = await placeSaleOrder(page.request, 5_000);
   await page.goto(`/orders/view?number=${number}`);
-  const link = page.getByRole("link", { name: "Invoice (PDF)" });
-  await expect(link).toBeVisible();
-  const response = await page.request.get((await link.getAttribute("href"))!);
-  expect(response.ok()).toBeTruthy();
-  expect(response.headers()["content-type"]).toContain("application/pdf");
-  expect((await response.body()).subarray(0, 4).toString()).toBe("%PDF");
+  await page.getByRole("link", { name: "View invoice" }).click();
+  await expectPdfPreview(page, `Invoice ${number}`, `Invoice-${number}.pdf`);
+  await page.getByRole("link", { name: "Back to the Sale Order" }).click();
+  await expect(page.getByRole("heading", { name: `Sale Order ${number}` })).toBeVisible();
 });
 
 test("salesman commission: the admin adds a salesman with a login and a %, the completed order earns it, and it is paid", async ({ browser }) => {
@@ -825,6 +839,8 @@ test("salesman commission: the admin adds a salesman with a login and a %, the c
   await mp.getByRole("button", { name: `Pay ${fullName}` }).filter({ visible: true }).click();
   await expect(mp.getByText(/^Commission · .* · CP-\d{6}/)).toBeVisible();
   await expect(mp.getByRole("region", { name: `Pay ${fullName}` }).getByLabel(/^Commission to pay/)).toHaveValue("80"); // still owed
+  await mp.goto("/reports?r=commission");
+  await expect(mp.getByRole("heading", { name: new RegExp(fullName) })).toBeVisible();
   await manager.close();
 });
 
@@ -865,10 +881,8 @@ test.describe("as manager, printing", () => {
     });
     const po = (await placed.json()).number as string;
     await page.goto(`/factory-orders/view?number=${po}`);
-    const link = page.getByRole("link", { name: "Print (PDF)" });
-    const response = await page.request.get((await link.getAttribute("href"))!);
-    expect(response.headers()["content-type"]).toContain("application/pdf");
-    expect((await response.body()).subarray(0, 4).toString()).toBe("%PDF");
+    await page.getByRole("link", { name: "View / print" }).click();
+    await expectPdfPreview(page, `Factory order ${po}`, `Factory-order-${po}.pdf`);
   });
 });
 

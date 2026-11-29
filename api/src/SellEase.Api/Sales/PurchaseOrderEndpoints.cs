@@ -55,13 +55,13 @@ public static class PurchaseOrderEndpoints
         group.MapGet("/{number}", async (string number, AppDbContext db, ClaimsPrincipal user, ICurrentUser me) =>
             await FindAsync(db, number, user, me) is { } po ? Results.Ok((await ToDtosAsync(db, [po], SeesCosts(user)))[0]) : Results.NotFound());
         // The factory order as a PDF to give the factory (anyone who can open it; costs only for those who may see them).
-        group.MapGet("/{number}/pdf", async (string number, AppDbContext db, ClaimsPrincipal user, ICurrentUser me) =>
+        group.MapGet("/{number}/pdf", async (string number, bool? download, AppDbContext db, ClaimsPrincipal user, ICurrentUser me, HttpContext http) =>
         {
             if (await FindAsync(db, number, user, me) is not { } po) return Results.NotFound();
             var dto = (await ToDtosAsync(db, [po], SeesCosts(user)))[0];
             var settings = await db.Settings.AsNoTracking().SingleAsync();
             var factory = await db.Factories.AsNoTracking().SingleAsync(f => f.Id == po.FactoryId);
-            return Results.File(Reports.PurchaseOrderPdf.Build(settings, factory, dto), "application/pdf", $"Factory-order-{po.Number}.pdf");
+            return Reports.ReportExports.Pdf(http, Reports.PurchaseOrderPdf.Build(settings, factory, dto), $"Factory-order-{po.Number}.pdf", download == true);
         });
         group.MapPost("/", CreateAsync);
         group.MapPut("/{number}", EditAsync);

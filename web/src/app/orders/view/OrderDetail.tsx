@@ -71,15 +71,10 @@ function Detail({ so, reload }: { so: SaleOrderDto; reload: () => void }) {
         subtitle={t("subtitle", { customer: so.customerName, date: date(so.orderDate), salesman: so.salesmanName })}
         actions={
           <span className="flex flex-wrap gap-2">
-            {/* A plain link: the API sends the PDF to download or open. */}
-            <a
-              href={`/api/sale-orders/${so.number}/invoice`}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl px-4 text-sm font-semibold text-brand-800 hover:bg-brand-50"
-            >
+            {/* Opens the invoice on screen first; print or download from there. */}
+            <LinkButton href={`/print/invoice?number=${so.number}`} variant="ghost">
               <FileText className="size-4" /> {t("invoice")}
-            </a>
+            </LinkButton>
             {manages && so.status === "received" && (
               <LinkButton href={`/deliveries/new?so=${so.number}`}>
                 <CalendarPlus className="size-4" /> {t("scheduleDelivery")}

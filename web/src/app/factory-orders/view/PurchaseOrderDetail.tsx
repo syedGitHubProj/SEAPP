@@ -68,15 +68,10 @@ function Detail({ po, reload }: { po: PurchaseOrderDto; reload: () => void }) {
         subtitle={t("subtitle", { factory: po.factoryName, saleOrder: po.saleOrderNumber, customer: po.customerName, by: po.createdBy })}
         actions={
           <span className="flex flex-wrap gap-2">
-            {/* A plain link: the API sends the PDF to print or save. */}
-            <a
-              href={`/api/purchase-orders/${po.number}/pdf`}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl px-4 text-sm font-semibold text-brand-800 hover:bg-brand-50"
-            >
+            {/* Opens the factory order on screen first; print or download from there. */}
+            <LinkButton href={`/print/factory-order?number=${po.number}`} variant="ghost">
               <Printer className="size-4" /> {t("print")}
-            </a>
+            </LinkButton>
             {manages && waiting && (
               <>
                 <Button onClick={() => setPanel("approve")}>

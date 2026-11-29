@@ -521,6 +521,8 @@ export interface ReportSummaryDto {
   receivables: number;
   payables: number;
   cashToday: number;
+  /** Commission earned by salesmen and not yet paid. */
+  commissionOwed: number;
 }
 
 /** A job role for staff without an app login, e.g. Loader, Driver. */
@@ -530,4 +532,22 @@ export interface StaffRoleDto {
   sortOrder: number;
   isActive: boolean;
   version: number;
+}
+
+/** Salesmen's commission for a period, and what each is owed now. */
+export interface CommissionReportDto {
+  from: string;
+  to: string;
+  rows: {
+    staffId: string;
+    name: string;
+    percent: number | null;
+    earnedInPeriod: number;
+    paidInPeriod: number;
+    owedNow: number;
+    orders: { saleOrderNumber: string; earnedOn: string; orderTotal: number; percent: number; amount: number; outstanding: number }[];
+  }[];
+  earnedInPeriod: number;
+  paidInPeriod: number;
+  owedNow: number;
 }

@@ -15,7 +15,7 @@ public sealed record OrderProfitRow(string Number, DateOnly DeliveredOn, string 
 public sealed record OrderProfitDto(DateOnly From, DateOnly To, OrderProfitRow[] Rows, decimal Selling, decimal FactoryCost, decimal DirectExpenses, decimal Profit);
 public sealed record ReceivableRow(string Number, string Customer, string Phone, DateOnly OrderDate, string Status, bool Delivered, decimal Total, decimal Paid, decimal Balance);
 public sealed record ReceivablesDto(ReceivableRow[] Rows, decimal Total, decimal DueNow);
-public sealed record SummaryDto(decimal SalesThisWeek, decimal CollectionsThisWeek, decimal NetProfitThisMonth, decimal Receivables, decimal Payables, decimal CashToday);
+public sealed record SummaryDto(decimal SalesThisWeek, decimal CollectionsThisWeek, decimal NetProfitThisMonth, decimal Receivables, decimal Payables, decimal CashToday, decimal CommissionOwed = 0);
 
 /// <summary>Builds orders and money through the API, for the report tests.</summary>
 public sealed class Books(ApiFixture api)
@@ -95,7 +95,7 @@ public class ReportTests(ApiFixture api)
         Assert.Contains(sheet.Equity, e => e.Name == "Profit to date");
 
         var salesman = await api.SignInAsync(ApiFixture.SalesmanUser);
-        foreach (var path in new[] { "profit-loss", "balance-sheet", "sales", "purchases", "receivables", "payables", "order-profit", "summary" })
+        foreach (var path in new[] { "profit-loss", "balance-sheet", "sales", "purchases", "receivables", "payables", "order-profit", "commission", "summary" })
             Assert.Equal(HttpStatusCode.Forbidden, (await salesman.GetAsync($"/api/reports/{path}")).StatusCode);
     }
 
@@ -103,7 +103,7 @@ public class ReportTests(ApiFixture api)
     public async Task Every_report_downloads_as_excel_and_pdf()
     {
         var manager = await Books.ManagerAsync();
-        foreach (var name in new[] { "profit-loss", "balance-sheet", "sales", "purchases", "receivables", "payables", "order-profit" })
+        foreach (var name in new[] { "profit-loss", "balance-sheet", "sales", "purchases", "receivables", "payables", "order-profit", "commission" })
         {
             var xlsx = await manager.GetAsync($"/api/reports/{name}/export?format=xlsx");
             Assert.Equal(HttpStatusCode.OK, xlsx.StatusCode);
@@ -122,6 +122,11 @@ public class ReportTests(ApiFixture api)
         var response = await salesman.GetAsync($"/api/sale-orders/{mine.Number}/invoice");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("application/pdf", response.Content.Headers.ContentType!.MediaType);
+        // Shown in the browser first; saved only when asked.
+        Assert.Equal("inline", response.Content.Headers.ContentDisposition!.DispositionType);
+        var saved = await salesman.GetAsync($"/api/sale-orders/{mine.Number}/invoice?download=true");
+        Assert.Equal("attachment", saved.Content.Headers.ContentDisposition!.DispositionType);
+        Assert.Equal($"Invoice-{mine.Number}.pdf", saved.Content.Headers.ContentDisposition.FileNameStar ?? saved.Content.Headers.ContentDisposition.FileName?.Trim('"'));
         Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString((await response.Content.ReadAsByteArrayAsync())[..4]));
 
         var manager = await Books.ManagerAsync();

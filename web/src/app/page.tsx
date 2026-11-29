@@ -108,6 +108,22 @@ function SalesmanHome() {
   );
 }
 
+/** Commission owed to salesmen, linking to the report that lists who is owed what. */
+function CommissionOwed({ amount }: { amount: number | undefined }) {
+  const t = useTranslations("dashboard");
+  return (
+    <Link
+      href="/reports?r=commission"
+      className="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-black/5 bg-white p-4 text-sm shadow-sm hover:border-brand-300"
+    >
+      <span className="flex items-center gap-2 font-medium">
+        <HandCoins className="size-5 text-amber-600" /> {t("commissionOwed")}
+      </span>
+      <span className="font-semibold">{amount === undefined ? "…" : <Money amount={amount} />}</span>
+    </Link>
+  );
+}
+
 function ManagerDashboard() {
   const t = useTranslations("dashboard");
   const money = useMoney();
@@ -128,6 +144,7 @@ function ManagerDashboard() {
         <StatCard icon={<Factory className="size-5" />} value={awaitingGoods === undefined ? "…" : String(awaitingGoods.length)} label={t("manager.factoryOrders")} tone="amber" />
         <StatCard icon={<Truck className="size-5" />} value={scheduled === undefined ? "…" : String(scheduled.length)} label={t("manager.pendingDeliveries")} tone="purple" />
       </div>
+      <CommissionOwed amount={summary?.commissionOwed} />
 
       <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <ActionTile href="/orders" icon={<CheckCircle2 className="size-6" />} title={t("manager.approveOrders")} hint={t("manager.approveOrdersHint")} tone="bg-brand-100 text-brand-700" />
@@ -199,6 +216,7 @@ function AdminDashboard() {
         <StatCard icon={<Factory className="size-5" />} value={value(summary?.payables)} label={t("admin.payables")} tone="red" />
         <StatCard icon={<Wallet className="size-5" />} value={value(summary?.cashToday)} label={t("admin.cashToday")} tone="blue" />
       </div>
+      <CommissionOwed amount={summary?.commissionOwed} />
 
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
         <Card className="p-4">

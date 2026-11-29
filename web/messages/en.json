@@ -192,7 +192,8 @@
       "recentActivity": "Recent activity",
       "allOrders": "All Sale Orders",
       "manageUsers": "Manage users"
-    }
+    },
+    "commissionOwed": "Commission owed to salesmen"
   },
   "audit": {
     "orderCreated": "{who} created Sale Order {ref}",
@@ -303,7 +304,7 @@
     "viewOrder": "View Sale Order",
     "nextStep": "Next step: order this furniture from a factory. The factory order is linked to this Sale Order.",
     "createPo": "Create factory order",
-    "viewInvoice": "Invoice (PDF)"
+    "viewInvoice": "View invoice"
   },
   "orders": {
     "title": "All Sale Orders",
@@ -575,7 +576,7 @@
     "deliveryScheduled": "Delivery {number} scheduled for {date}",
     "deliveryDone": "Delivered ({number})",
     "scheduleDelivery": "Schedule delivery",
-    "invoice": "Invoice (PDF)"
+    "invoice": "View invoice"
   },
   "newPo": {
     "back": "Back to factory orders",
@@ -912,7 +913,7 @@
     "late": "Late",
     "receive": "Receive goods",
     "arrivedOn": "Arrived ({receipt})",
-    "print": "Print (PDF)"
+    "print": "View / print"
   },
   "inlineForm": {
     "reasonLabel": "Reason",
@@ -1063,7 +1064,8 @@
       "purchases": "Purchases",
       "receivables": "Customers owe",
       "payables": "Owed to factories",
-      "order-profit": "Profit per order"
+      "order-profit": "Profit per order",
+      "commission": "Commission"
     },
     "periods": {
       "week": "This week",
@@ -1115,7 +1117,7 @@
     "totalOwedByCustomers": "Customers owe in all",
     "ordered": "Ordered",
     "received": "Received",
-    "owed": "Still owed",
+    "owed": "Owed",
     "totalOwed": "Owed to factories",
     "advances": "Paid in advance",
     "deliveredOn": "Delivered",
@@ -1125,7 +1127,13 @@
     "profit": "Profit",
     "margin": "Margin",
     "orderProfitHint": "Orders delivered in these dates. Direct expenses are expenses entered \"for\" the Sale Order (e.g. its delivery transport). Overheads like rent are not shared out.",
-    "empty": "Nothing in these dates."
+    "empty": "Nothing in these dates.",
+    "commissionEarned": "Earned",
+    "commissionPaid": "Paid",
+    "commissionOwedNow": "Owed now",
+    "of": "of",
+    "outstanding": "outstanding",
+    "commissionHint": "Earned and paid are for the dates chosen; \"owed\" is what each salesman is owed today. Pay it from Staff → Pay."
   },
   "pay": {
     "title": "Pay {name}",
@@ -1136,7 +1144,7 @@
     "noSalarySet": "No monthly salary set.",
     "alreadyPaid": "Already paid for this month: {amount}.",
     "commission": "Commission owed",
-    "noCommission": "No commission owed.",
+    "noCommission": "No commission owed right now.",
     "of": "of",
     "owed": "Total owed",
     "commissionAmount": "Commission to pay",
@@ -1154,7 +1162,9 @@
     "reverseLabel": "Reverse {number}",
     "reverseTitle": "Reverse {number}",
     "reverseHint": "Use this for a commission payment entered by mistake. It stays on record, marked \"Reversed\".",
-    "salaryReverseHint": "A salary paid by mistake is reversed from the Expenses page."
+    "salaryReverseHint": "A salary paid by mistake is reversed from the Expenses page.",
+    "rate": "{percent}% of each completed Sale Order",
+    "noRate": "No commission % set for this person."
   },
   "jobRoles": {
     "title": "Roles",
@@ -1167,5 +1177,16 @@
     "hint": "Salesman, Manager and Admin are the app's own roles: they decide what someone can do in the app. Add roles for staff who don't use the app, such as Loader, Driver or Carpenter. Renaming a role renames it for everyone who has it.",
     "appRole": "App role",
     "switchOffConfirm": "Switch off {name}? It won't be offered for new staff; people who have it keep it."
+  },
+  "pdfPreview": {
+    "subtitle": "Check it on screen, then print or download it.",
+    "print": "Print",
+    "download": "Download PDF",
+    "open": "Open in new tab",
+    "phoneHint": "On some phones the preview doesn't show here: press \"Open in new tab\" to see it.",
+    "invoiceTitle": "Invoice {number}",
+    "factoryOrderTitle": "Factory order {number}",
+    "backToOrder": "Back to the Sale Order",
+    "backToFactoryOrder": "Back to the factory order"
   }
 }

@@ -63,14 +63,9 @@ export function OrderDone() {
           <LinkButton href={`/orders/view?number=${order.number}`} variant="secondary" className="w-full">
             {t("viewOrder")}
           </LinkButton>
-          <a
-            href={`/api/sale-orders/${order.number}/invoice`}
-            target="_blank"
-            rel="noreferrer"
-            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold text-brand-800 hover:bg-brand-50"
-          >
+          <LinkButton href={`/print/invoice?number=${order.number}`} variant="ghost" className="w-full">
             <FileText className="size-4" /> {t("viewInvoice")}
-          </a>
+          </LinkButton>
           <LinkButton href="/catalog" variant="ghost" className="w-full">
             {t("createAnother")}
           </LinkButton>

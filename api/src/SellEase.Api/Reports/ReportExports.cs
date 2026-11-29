@@ -27,6 +27,7 @@ public static class ReportExports
             "receivables" => Receivables(await ReportEndpoints.ReceivablesAsync(db), settings.BusinessName),
             "payables" => Payables(await ReportEndpoints.PayablesAsync(db, ledger), settings.BusinessName),
             "order-profit" => OrderProfit(await ReportEndpoints.OrderProfitAsync(db, from, to), Period),
+            "commission" => Commission(await ReportEndpoints.CommissionAsync(db, from, to), Period),
             _ => null,
         };
         if (table is null) return Results.NotFound();
@@ -88,6 +89,19 @@ public static class ReportExports
             r.Rows.Select(o => new object?[] { o.Number, o.DeliveredOn, o.Customer, o.Selling, o.FactoryCost, o.DirectExpenses, o.Profit, o.MarginPct }).ToList(),
             ["Total", null, null, r.Selling, r.FactoryCost, r.DirectExpenses, r.Profit, ReportEndpoints.Pct(r.Profit, r.Selling)]);
 
+    private static ReportTable Commission(ReportEndpoints.CommissionReportDto r, Func<DateOnly, DateOnly, string> period)
+    {
+        var rows = new List<object?[]>();
+        foreach (var s in r.Rows)
+        {
+            rows.Add([s.Name, s.Percent, s.EarnedInPeriod, s.PaidInPeriod, s.OwedNow]);
+            rows.AddRange(s.Orders.Select(o => new object?[] { $"   {o.SaleOrderNumber} · {o.EarnedOn:d MMM yyyy} · outstanding {o.Outstanding:N0}", o.Percent, o.Amount, null, null }));
+        }
+        return new ReportTable("Salesmen's commission", $"{period(r.From, r.To)} · owed now is whatever the dates",
+            ["Salesman / Sale Order", "Commission %", "Earned", "Paid", "Owed now"], [false, false, true, true, true], rows,
+            ["Total", null, r.EarnedInPeriod, r.PaidInPeriod, r.OwedNow]);
+    }
+
     public static byte[] ToExcel(ReportTable t)
     {
         using var book = new XLWorkbook();
@@ -122,6 +136,17 @@ public static class ReportExports
         using var stream = new MemoryStream();
         book.SaveAs(stream);
         return stream.ToArray();
+    }
+
+    /// <summary>
+    /// A PDF to show in the browser (so it can be looked at first), or to save when <paramref name="download"/>.
+    /// Nothing is stored: the PDF is made fresh each time.
+    /// </summary>
+    public static IResult Pdf(HttpContext http, byte[] pdf, string fileName, bool download)
+    {
+        if (download) return Results.File(pdf, "application/pdf", fileName);
+        http.Response.Headers.ContentDisposition = $"inline; filename=\"{fileName}\"";
+        return Results.File(pdf, "application/pdf");
     }
 
     public static string Money(decimal amount, string symbol) =>

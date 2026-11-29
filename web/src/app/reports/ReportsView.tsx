@@ -11,6 +11,7 @@ import { errorKey, useApiQuery } from "@/lib/api";
 import type {
   AmountRow,
   BalanceSheetDto,
+  CommissionReportDto,
   OrderProfitDto,
   PayablesDto,
   ProfitLossDto,
@@ -21,11 +22,11 @@ import type {
 import { businessToday, periodRange, type PeriodKind } from "@/lib/dates";
 import { useCan } from "@/lib/session";
 
-export const REPORTS = ["profit-loss", "balance-sheet", "sales", "purchases", "receivables", "payables", "order-profit"] as const;
+export const REPORTS = ["profit-loss", "balance-sheet", "sales", "purchases", "receivables", "payables", "order-profit", "commission"] as const;
 export type ReportKind = (typeof REPORTS)[number];
 
 /** Reports that cover a range of dates; the rest are "as of" a date or right now. */
-const RANGED: ReportKind[] = ["profit-loss", "sales", "purchases", "order-profit"];
+const RANGED: ReportKind[] = ["profit-loss", "sales", "purchases", "order-profit", "commission"];
 const inputClass = "min-h-11 w-full rounded-xl border border-black/10 bg-white px-3 text-sm";
 
 /** All the reports on one page (Manager and Admin): pick a report and the dates, download as Excel or PDF. */
@@ -138,6 +139,8 @@ function Report({ kind, query }: { kind: ReportKind; query: string }) {
       return <Payables r={data as PayablesDto} />;
     case "order-profit":
       return <OrderProfit r={data as OrderProfitDto} />;
+    case "commission":
+      return <Commission r={data as CommissionReportDto} />;
   }
 }
 
@@ -367,6 +370,61 @@ function OrderProfit({ r }: { r: OrderProfitDto }) {
           { key: "margin", label: t("margin"), align: "end", render: (o) => `${o.marginPct}%` },
         ]}
       />
+    </>
+  );
+}
+
+function Commission({ r }: { r: CommissionReportDto }) {
+  const t = useTranslations("reports");
+  const date = useDate();
+  return (
+    <>
+      <div className="mb-5 grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-3">
+        <Stat label={t("commissionEarned")}><Money amount={r.earnedInPeriod} /></Stat>
+        <Stat label={t("commissionPaid")}><Money amount={r.paidInPeriod} /></Stat>
+        <Stat label={t("commissionOwedNow")}><Money amount={r.owedNow} /></Stat>
+      </div>
+      <p className="mb-3 text-xs text-zinc-500">{t("commissionHint")}</p>
+      {r.rows.length === 0 ? (
+        <Card className="p-4 text-sm text-zinc-600">{t("empty")}</Card>
+      ) : (
+        <div className="space-y-3">
+          {r.rows.map((s) => (
+            <Card key={s.staffId} className="p-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="font-semibold">
+                  {s.name} {s.percent !== null && <span className="text-sm font-normal text-zinc-500">· {s.percent}%</span>}
+                </h3>
+                <span className="text-sm">
+                  {t("owed")}: <Money amount={s.owedNow} className={s.owedNow > 0 ? "font-semibold text-red-700" : "font-semibold"} />
+                </span>
+              </div>
+              <p className="text-xs text-zinc-500">
+                {t("commissionEarned")} <Money amount={s.earnedInPeriod} /> · {t("commissionPaid")} <Money amount={s.paidInPeriod} />
+              </p>
+              {s.orders.length > 0 && (
+                <ul className="mt-2 divide-y divide-black/5 text-sm">
+                  {s.orders.map((o) => (
+                    <li key={o.saleOrderNumber} className="flex flex-wrap justify-between gap-2 py-1.5">
+                      <span>
+                        {orderLink(o.saleOrderNumber)} · {date(o.earnedOn)} · {o.percent}% {t("of")} <Money amount={o.orderTotal} />
+                      </span>
+                      <span>
+                        <Money amount={o.amount} />
+                        {o.outstanding > 0 && (
+                          <span className="ms-2 text-xs text-red-700">
+                            {t("outstanding")} <Money amount={o.outstanding} />
+                          </span>
+                        )}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          ))}
+        </div>
+      )}
     </>
   );
 }

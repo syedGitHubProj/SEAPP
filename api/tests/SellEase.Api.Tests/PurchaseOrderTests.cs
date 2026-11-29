@@ -248,7 +248,9 @@ public class PurchaseOrderTests(ApiFixture api)
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             Assert.Equal("application/pdf", response.Content.Headers.ContentType!.MediaType);
             Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString((await response.Content.ReadAsByteArrayAsync())[..4]));
+            Assert.Equal("inline", response.Content.Headers.ContentDisposition!.DispositionType);
         }
+        Assert.Equal("attachment", (await manager.GetAsync($"/api/purchase-orders/{po.Number}/pdf?download=true")).Content.Headers.ContentDisposition!.DispositionType);
         var other = await api.SignInAsync(ApiFixture.AdminUser);
         Assert.Equal(HttpStatusCode.OK, (await other.GetAsync($"/api/purchase-orders/{po.Number}/pdf")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await manager.GetAsync("/api/purchase-orders/PO-999999/pdf")).StatusCode);

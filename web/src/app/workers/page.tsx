@@ -269,11 +269,16 @@ function PayStaff({ worker, onPaid, onClose, onChanged }: { worker: WorkerDto; o
           </label>
         </div>
 
-        {(owed > 0 || worker.commissionPercent !== null) && (
-          <>
-            <h3 className="mb-2 mt-5 text-sm font-semibold">{t("commission")}</h3>
+        <>
+            <h3 className="mb-2 mt-5 text-sm font-semibold">
+              {t("commission")}
+              {worker.commissionPercent !== null && <span className="font-normal text-zinc-500"> · {t("rate", { percent: worker.commissionPercent })}</span>}
+            </h3>
             {outstanding.length === 0 ? (
-              <p className="text-sm text-zinc-500">{t("noCommission")}</p>
+              <p className="mb-3 flex justify-between rounded-xl border border-black/10 px-3 py-2 text-sm">
+                <span className="text-zinc-600">{worker.commissionPercent === null ? t("noRate") : t("noCommission")}</span>
+                <Money amount={0} className="font-semibold" />
+              </p>
             ) : (
               <ul className="mb-3 divide-y divide-black/5 rounded-xl border border-black/10 text-sm">
                 {outstanding.map((o) => (
@@ -290,15 +295,18 @@ function PayStaff({ worker, onPaid, onClose, onChanged }: { worker: WorkerDto; o
                 </li>
               </ul>
             )}
-            {owed > 0 && (
-              <label className="block text-sm">
-                <span className="mb-1 block font-medium">{t("commissionAmount")}</span>
-                <input inputMode="numeric" className={`${inputClass} font-semibold tabular-nums`} value={commissionText ?? String(owed)} onChange={(e) => setCommissionText(e.target.value)} />
-                {commissionAmount !== null && commissionAmount > owed && <span className="mt-1 block text-xs text-red-700">{t("moreThanOwed")}</span>}
-              </label>
-            )}
-          </>
-        )}
+            <label className="block text-sm">
+              <span className="mb-1 block font-medium">{t("commissionAmount")}</span>
+              <input
+                inputMode="numeric"
+                disabled={owed <= 0}
+                className={`${inputClass} font-semibold tabular-nums disabled:bg-zinc-100`}
+                value={owed <= 0 ? "0" : (commissionText ?? String(owed))}
+                onChange={(e) => setCommissionText(e.target.value)}
+              />
+              {commissionAmount !== null && commissionAmount > owed && <span className="mt-1 block text-xs text-red-700">{t("moreThanOwed")}</span>}
+            </label>
+        </>
 
         <PaymentMethodPicker value={method} onChange={setMethod} noCard />
         <label className="mt-3 block text-sm">
