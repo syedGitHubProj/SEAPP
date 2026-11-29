@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Ban, CalendarPlus, Factory, HandCoins, RotateCcw, Truck, Undo2 } from "lucide-react";
+import { ArrowLeft, Ban, CalendarPlus, Factory, FileText, HandCoins, RotateCcw, Truck, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
@@ -71,6 +71,15 @@ function Detail({ so, reload }: { so: SaleOrderDto; reload: () => void }) {
         subtitle={t("subtitle", { customer: so.customerName, date: date(so.orderDate), salesman: so.salesmanName })}
         actions={
           <span className="flex flex-wrap gap-2">
+            {/* A plain link: the API sends the PDF to download or open. */}
+            <a
+              href={`/api/sale-orders/${so.number}/invoice`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl px-4 text-sm font-semibold text-brand-800 hover:bg-brand-50"
+            >
+              <FileText className="size-4" /> {t("invoice")}
+            </a>
             {manages && so.status === "received" && (
               <LinkButton href={`/deliveries/new?so=${so.number}`}>
                 <CalendarPlus className="size-4" /> {t("scheduleDelivery")}

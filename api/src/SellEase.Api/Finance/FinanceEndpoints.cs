@@ -17,8 +17,10 @@ public static class FinanceEndpoints
     public sealed record CategoryDto(Guid Id, string Code, string Name);
     public sealed record ExpenseDto(
         Guid Id, string Number, DateOnly Date, Guid CategoryId, string Category, string Description, decimal Amount, string Method,
-        string EnteredBy, Guid? WorkerId, string? WorkerName, DateOnly? SalaryMonth, bool IsReversed, string? ReversedReason);
-    public sealed record ExpenseInput(Guid CategoryId, string? Description, decimal Amount, string? Method);
+        string EnteredBy, Guid? WorkerId, string? WorkerName, DateOnly? SalaryMonth, bool IsReversed, string? ReversedReason,
+        string? SaleOrderNumber);
+    /// <summary><c>SaleOrderNumber</c> (optional): the Sale Order this is a direct cost of, e.g. its delivery transport.</summary>
+    public sealed record ExpenseInput(Guid CategoryId, string? Description, decimal Amount, string? Method, string? SaleOrderNumber = null);
     public sealed record SalaryInput(DateOnly? Month, decimal Amount, string? Method, string? Note);
     public sealed record ReasonInput(string? Reason);
 
@@ -84,9 +86,12 @@ public static class FinanceEndpoints
         var users = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName);
         var workerIds = list.Where(e => e.WorkerId is not null).Select(e => e.WorkerId!.Value).Distinct().ToArray();
         var workers = await db.Workers.AsNoTracking().Where(w => workerIds.Contains(w.Id)).ToDictionaryAsync(w => w.Id, w => w.Name);
+        var orderIds = list.Where(e => e.SaleOrderId is not null).Select(e => e.SaleOrderId!.Value).Distinct().ToArray();
+        var orders = await db.SaleOrders.AsNoTracking().Where(o => orderIds.Contains(o.Id)).ToDictionaryAsync(o => o.Id, o => o.Number);
         return list.Select(e => new ExpenseDto(e.Id, e.Number, e.Date, e.AccountId, accounts.GetValueOrDefault(e.AccountId, "?"), e.Description,
             e.Amount, Camel(e.Method), users.GetValueOrDefault(e.EnteredById, "?"), e.WorkerId,
-            e.WorkerId is { } w ? workers.GetValueOrDefault(w) : null, e.SalaryMonth, e.ReversedAt is not null, e.ReversedReason)).ToList();
+            e.WorkerId is { } w ? workers.GetValueOrDefault(w) : null, e.SalaryMonth, e.ReversedAt is not null, e.ReversedReason,
+            e.SaleOrderId is { } o ? orders.GetValueOrDefault(o) : null)).ToList();
     }
 
     private static async Task<List<ExpenseDto>> ListExpensesAsync(AppDbContext db, DateOnly? from, DateOnly? to, Guid? categoryId)
@@ -101,7 +106,7 @@ public static class FinanceEndpoints
     private static async Task<IResult> SaveExpenseAsync(AppDbContext db, Ledger ledger, Expense expense, string description)
     {
         var entry = new Ledger.Entry(nameof(Expense), expense.Id, $"{expense.Number} {description}", expense.Date)
-            .Debit(expense.AccountId, expense.Amount)
+            .Debit(expense.AccountId, expense.Amount, saleOrderId: expense.SaleOrderId)
             .Credit(await ledger.IdOfAsync(Ledger.KeyOf(expense.Method)), expense.Amount);
         await ledger.PostAsync(entry);
         db.Expenses.Add(expense);
@@ -118,6 +123,12 @@ public static class FinanceEndpoints
         // Salaries are paid from the worker, so they're linked to who was paid.
         if (!await db.Accounts.AnyAsync(a => a.Id == input.CategoryId && a.IsExpenseCategory && a.IsActive && a.SystemKey != Accounts.Salaries))
             v.Add("categoryId", "required");
+        Guid? saleOrderId = null;
+        if (!string.IsNullOrWhiteSpace(input.SaleOrderNumber))
+        {
+            saleOrderId = await db.SaleOrders.Where(o => o.Number == input.SaleOrderNumber.Trim().ToUpper()).Select(o => (Guid?)o.Id).FirstOrDefaultAsync();
+            if (saleOrderId is null) v.Add("saleOrderNumber", "required");
+        }
         if (!v.IsValid) return v.Problem();
 
         var expense = new Expense
@@ -130,6 +141,7 @@ public static class FinanceEndpoints
             Amount = input.Amount,
             Method = method!.Value,
             EnteredById = me.Id!.Value,
+            SaleOrderId = saleOrderId,
         };
         return await SaveExpenseAsync(db, ledger, expense, expense.Description);
     }
@@ -275,7 +287,7 @@ public static class FinanceEndpoints
     /// Per factory: cost of approved factory orders, value of goods received, paid, and owed
     /// (received minus paid; below zero means we paid in advance).
     /// </summary>
-    private static async Task<List<FactoryBalanceDto>> FactoryBalancesAsync(AppDbContext db, Ledger ledger)
+    public static async Task<List<FactoryBalanceDto>> FactoryBalancesAsync(AppDbContext db, Ledger ledger)
     {
         var payables = await ledger.IdOfAsync(Accounts.FactoryPayables);
         var ledgerRows = await db.JournalLines.AsNoTracking().Where(l => l.AccountId == payables && l.FactoryId != null)

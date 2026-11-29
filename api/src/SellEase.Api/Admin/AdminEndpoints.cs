@@ -15,7 +15,8 @@ public static partial class AdminEndpoints
     public sealed record SetActiveRequest(bool IsActive);
     public sealed record SetRoleRequest(string Role);
     public sealed record ResetPasswordRequest(string Password);
-    public sealed record SettingsDto(string BusinessName, string CurrencyCode, string CurrencySymbol, string TimeZone);
+    public sealed record SettingsDto(string BusinessName, string CurrencyCode, string CurrencySymbol, string TimeZone,
+        string? Address = null, string? Phone = null, string? InvoiceFooter = null);
     /// <summary>One audit row. <c>Label</c> is a readable name for the record (e.g. "CU-000012 Ahmed Raza"), when known.</summary>
     public sealed record AuditDto(Guid Id, DateTimeOffset At, string? UserName, string Action, string EntityType, string EntityId, string? Label, string? Changes);
 
@@ -266,12 +267,15 @@ public static partial class AdminEndpoints
         });
     }
 
+    private static SettingsDto ToDto(BusinessSettings s) =>
+        new(s.BusinessName, s.CurrencyCode, s.CurrencySymbol, s.TimeZone, s.Address, s.Phone, s.InvoiceFooter);
+
     private static void MapSettings(IEndpointRouteBuilder app)
     {
         app.MapGet("/api/settings", async (AppDbContext db) =>
         {
             var s = await db.Settings.SingleAsync();
-            return new SettingsDto(s.BusinessName, s.CurrencyCode, s.CurrencySymbol, s.TimeZone);
+            return ToDto(s);
         }).RequireAuthorization();
 
         app.MapPut("/api/settings", async (SettingsDto req, AppDbContext db) =>
@@ -280,15 +284,21 @@ public static partial class AdminEndpoints
             if (string.IsNullOrWhiteSpace(req.BusinessName)) errors["businessName"] = ["required"];
             if (!CurrencyCode().IsMatch(req.CurrencyCode ?? "")) errors["currencyCode"] = ["invalid"];
             if (string.IsNullOrWhiteSpace(req.CurrencySymbol) || req.CurrencySymbol.Trim().Length > 10) errors["currencySymbol"] = ["invalid"];
+            if (req.Address?.Trim().Length > 300) errors["address"] = ["tooLong"];
+            if (req.Phone?.Trim().Length > 60) errors["phone"] = ["tooLong"];
+            if (req.InvoiceFooter?.Trim().Length > 500) errors["invoiceFooter"] = ["tooLong"];
             if (errors.Count > 0) return Results.ValidationProblem(errors);
 
             var s = await db.Settings.SingleAsync();
+            s.Address = Common.Validator.Clean(req.Address);
+            s.Phone = Common.Validator.Clean(req.Phone);
+            s.InvoiceFooter = Common.Validator.Clean(req.InvoiceFooter);
             s.BusinessName = req.BusinessName.Trim();
             s.CurrencyCode = req.CurrencyCode!;
             s.CurrencySymbol = req.CurrencySymbol.Trim();
             // The time zone stays Asia/Karachi for now; it is not editable.
             await db.SaveChangesAsync();
-            return Results.Ok(new SettingsDto(s.BusinessName, s.CurrencyCode, s.CurrencySymbol, s.TimeZone));
+            return Results.Ok(ToDto(s));
         }).RequireAuthorization(Permissions.SettingsManage);
     }
 

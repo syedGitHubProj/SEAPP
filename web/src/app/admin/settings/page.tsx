@@ -9,7 +9,7 @@ import type { SettingsDto } from "@/lib/api-types";
 import { formatMoney } from "@/lib/money";
 import { useCan, useSession } from "@/lib/session";
 
-/** Admin changes the business name and currency. The time zone stays Asia/Karachi. */
+/** Admin changes the business name, currency and what invoices show. The time zone stays Asia/Karachi. */
 export default function SettingsPage() {
   const t = useTranslations("settings");
   const tc = useTranslations("common");
@@ -36,13 +36,23 @@ export default function SettingsPage() {
           )}
           <QuickAddForm
             // Starts afresh after Cancel, and again when the saved values come back from the server.
-            key={`${formKey}|${data.businessName}|${data.currencyCode}|${data.currencySymbol}`}
+            key={`${formKey}|${data.businessName}|${data.currencyCode}|${data.currencySymbol}|${data.address}|${data.phone}|${data.invoiceFooter}`}
             title={t("formTitle")}
-            initial={{ businessName: data.businessName, currencyCode: data.currencyCode, currencySymbol: data.currencySymbol }}
+            initial={{
+              businessName: data.businessName,
+              currencyCode: data.currencyCode,
+              currencySymbol: data.currencySymbol,
+              address: data.address ?? "",
+              phone: data.phone ?? "",
+              invoiceFooter: data.invoiceFooter ?? "",
+            }}
             fields={[
               { name: "businessName", label: t("businessName"), required: true, hint: t("businessNameHint") },
               { name: "currencyCode", label: t("currencyCode"), required: true, hint: t("currencyCodeHint"), autoComplete: "off" },
               { name: "currencySymbol", label: t("currencySymbol"), required: true, hint: t("currencySymbolHint"), autoComplete: "off" },
+              { name: "address", label: t("address") },
+              { name: "phone", label: t("phone"), inputMode: "tel" as const },
+              { name: "invoiceFooter", label: t("invoiceFooter"), hint: t("invoiceFooterHint") },
             ]}
             onSave={async (v) => {
               setSaved(false);

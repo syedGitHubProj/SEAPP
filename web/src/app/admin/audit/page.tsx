@@ -9,7 +9,10 @@ import { describeChanges } from "@/lib/audit";
 import { useCan, useSession } from "@/lib/session";
 
 const PAGE = 50;
-const KINDS = ["Customer", "Factory", "Design", "Category", "AppUser", "BusinessSettings"] as const;
+const KINDS = [
+  "SaleOrder", "PurchaseOrder", "GoodsReceipt", "Delivery", "Expense", "FactoryPayment", "MoneyTransfer", "DayClosing",
+  "JournalEntry", "Customer", "Factory", "Worker", "Design", "Category", "OtherItem", "AppUser", "BusinessSettings",
+] as const;
 const selectClass = "min-h-11 w-full rounded-xl border border-black/10 bg-white px-3 text-sm";
 
 /** Admin reads who changed what, newest first. Rows are only ever added, never edited. */

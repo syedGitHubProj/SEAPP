@@ -94,6 +94,14 @@ public static class SaleOrderEndpoints
             await FindAsync(db, number, user, me) is { } o ? Results.Ok(await ToDtoAsync(db, o, SeesPrices(user))) : Results.NotFound());
         group.MapPost("/", CreateAsync);
         group.MapPost("/{number}/payments", TakePaymentAsync);
+        // The customer's invoice (a Salesman, only for their own Sale Orders). Agreed prices only.
+        group.MapGet("/{number}/invoice", async (string number, AppDbContext db, ClaimsPrincipal user, ICurrentUser me) =>
+        {
+            if (await FindAsync(db, number, user, me) is not { } o) return Results.NotFound();
+            var settings = await db.Settings.AsNoTracking().SingleAsync();
+            var pdf = Reports.InvoicePdf.Build(settings, await ToDtoAsync(db, o, prices: false));
+            return Results.File(pdf, "application/pdf", $"Invoice-{o.Number}.pdf");
+        });
 
         manage.MapPost("/{number}/refunds", RefundAsync);
         manage.MapPost("/{number}/payments/{paymentId:guid}/reverse", ReverseAsync);

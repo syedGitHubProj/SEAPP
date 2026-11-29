@@ -298,7 +298,8 @@
     "createAnother": "Create another Sale Order",
     "viewOrder": "View Sale Order",
     "nextStep": "Next step: order this furniture from a factory. The factory order is linked to this Sale Order.",
-    "createPo": "Create factory order"
+    "createPo": "Create factory order",
+    "viewInvoice": "Invoice (PDF)"
   },
   "orders": {
     "title": "All Sale Orders",
@@ -430,7 +431,9 @@
     "reverseTitle": "Reverse {number}",
     "reverseHint": "Use this for an expense entered by mistake. It stays on record, marked \"Reversed\".",
     "save": "Save",
-    "help": "Expenses are entered by a Manager or Admin and count straight away. Salaries are paid from the Workers page."
+    "help": "Expenses are entered by a Manager or Admin and count straight away. Salaries are paid from the Workers page.",
+    "forOrder": "For Sale Order (optional)",
+    "forOrderHint": "A direct cost of one order, e.g. its delivery transport. It counts in that order's profit."
   },
   "cashBook": {
     "title": "Cash book",
@@ -473,30 +476,6 @@
     "reopen": "Reopen day",
     "reopenTitle": "Reopen this day",
     "reopenHint": "The cash difference entry is undone, and money can be recorded again. Close the day again after."
-  },
-  "pnl": {
-    "title": "Profit & loss",
-    "period": "Period",
-    "periods": {
-      "week": "Week (Mon–Sun)",
-      "month": "Month",
-      "year": "Year",
-      "custom": "Custom dates"
-    },
-    "netSales": "Net sales revenue",
-    "cogs": "Cost of goods sold",
-    "grossProfit": "Gross profit",
-    "expenses": {
-      "salaries": "Salaries and wages",
-      "rentUtilities": "Rent and utilities",
-      "delivery": "Delivery and transport",
-      "refreshments": "Refreshments and other"
-    },
-    "netOperatingProfit": "Net operating profit",
-    "grossMargin": "Gross margin",
-    "operatingMargin": "Operating margin",
-    "note": "Sample month from the requirements document. Real reports, the balance sheet and PDF/Excel export arrive in Phase 4.",
-    "periodNote": "This prototype only has the sample month; other periods work in Phase 4."
   },
   "users": {
     "title": "Users & roles",
@@ -584,7 +563,8 @@
     "costEach": "cost {amount} each",
     "deliveryScheduled": "Delivery {number} scheduled for {date}",
     "deliveryDone": "Delivered ({number})",
-    "scheduleDelivery": "Schedule delivery"
+    "scheduleDelivery": "Schedule delivery",
+    "invoice": "Invoice (PDF)"
   },
   "newPo": {
     "back": "Back to factory orders",
@@ -778,7 +758,11 @@
     "currencySymbolHint": "Shown before every amount, e.g. Rs.",
     "saved": "Saved. Amounts now show like {example}.",
     "timeZone": "Time zone",
-    "timeZoneNote": "Dates and weeks (Monday to Sunday) use Pakistan time. This can't be changed here."
+    "timeZoneNote": "Dates and weeks (Monday to Sunday) use Pakistan time. This can't be changed here.",
+    "address": "Address (printed on invoices)",
+    "phone": "Phone (printed on invoices)",
+    "invoiceFooter": "Invoice footer note",
+    "invoiceFooterHint": "e.g. Goods once delivered will not be taken back."
   },
   "auditLog": {
     "title": "Audit log",
@@ -803,7 +787,28 @@
       "Category": "Category",
       "AppUser": "Staff account",
       "BusinessSettings": "Business settings",
-      "Branch": "Branch"
+      "Branch": "Branch",
+      "CategoryItem": "Category item",
+      "DesignItem": "Design item",
+      "OtherItem": "Other item",
+      "SaleOrder": "Sale Order",
+      "SaleOrderLine": "Sale Order item",
+      "SalePayment": "Customer payment",
+      "PurchaseOrder": "Factory order",
+      "PurchaseOrderLine": "Factory order item",
+      "Worker": "Worker",
+      "GoodsReceipt": "Goods received",
+      "GoodsReceiptLine": "Goods received item",
+      "Delivery": "Delivery",
+      "DeliveryWorker": "Delivery team member",
+      "DocumentPhoto": "Invoice or proof photo",
+      "Expense": "Expense",
+      "FactoryPayment": "Factory payment",
+      "MoneyTransfer": "Money moved",
+      "DayClosing": "Day closed",
+      "JournalEntry": "Journal entry",
+      "JournalLine": "Journal line",
+      "Account": "Account"
     },
     "actions": {
       "Added": "Added",
@@ -1003,5 +1008,79 @@
     "reverseTitle": "Reverse {number}",
     "reverseHint": "Use this for a payment entered by mistake. It stays on record, marked \"Reversed\".",
     "moreThanOrder": "That's more than is left to pay on this factory order."
+  },
+  "reports": {
+    "title": "Reports",
+    "subtitle": "Worked out from the books. Pick a report and the dates; download as Excel or PDF.",
+    "kinds": {
+      "profit-loss": "Profit & loss",
+      "balance-sheet": "Balance sheet",
+      "sales": "Sales",
+      "purchases": "Purchases",
+      "receivables": "Customers owe",
+      "payables": "Owed to factories",
+      "order-profit": "Profit per order"
+    },
+    "periods": {
+      "week": "This week",
+      "month": "This month",
+      "year": "This year",
+      "custom": "Custom dates"
+    },
+    "from": "From",
+    "to": "To",
+    "onDate": "On",
+    "excel": "Excel",
+    "pdf": "PDF",
+    "sales": "Sales",
+    "cogs": "Cost of goods sold",
+    "grossProfit": "Gross profit",
+    "expenses": "Operating expenses",
+    "totalExpenses": "Total operating expenses",
+    "netOperatingProfit": "Net operating profit",
+    "grossMargin": "Gross margin",
+    "operatingMargin": "Operating margin",
+    "assets": "Assets",
+    "liabilities": "Liabilities",
+    "equity": "Equity",
+    "totalAssets": "Total assets",
+    "totalLiabilities": "Total liabilities",
+    "liabilitiesAndEquity": "Total liabilities and equity",
+    "balanced": "Both sides match.",
+    "notBalanced": "The two sides don't match. Tell the developer.",
+    "ordersTotal": "Orders taken",
+    "deliveredSales": "Sales made (delivered)",
+    "collections": "Money collected",
+    "number": "No.",
+    "date": "Date",
+    "customer": "Customer",
+    "phone": "Phone",
+    "salesman": "Salesman",
+    "status": "Status",
+    "total": "Total",
+    "paid": "Paid",
+    "balance": "Balance",
+    "orderedTotal": "Factory orders approved",
+    "receivedValue": "Goods received",
+    "paidToFactories": "Paid to factories",
+    "factory": "Factory",
+    "saleOrder": "Sale Order",
+    "cost": "Cost",
+    "dueNow": "Due now (delivered)",
+    "deliveredBadge": "Delivered",
+    "totalOwedByCustomers": "Customers owe in all",
+    "ordered": "Ordered",
+    "received": "Received",
+    "owed": "Still owed",
+    "totalOwed": "Owed to factories",
+    "advances": "Paid in advance",
+    "deliveredOn": "Delivered",
+    "sellingPrice": "Sold for",
+    "factoryCost": "Factory cost",
+    "directExpenses": "Direct expenses",
+    "profit": "Profit",
+    "margin": "Margin",
+    "orderProfitHint": "Orders delivered in these dates. Direct expenses are expenses entered \"for\" the Sale Order (e.g. its delivery transport). Overheads like rent are not shared out.",
+    "empty": "Nothing in these dates."
   }
 }

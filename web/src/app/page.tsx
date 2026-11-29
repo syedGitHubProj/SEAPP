@@ -23,10 +23,18 @@ import type { ReactNode } from "react";
 import { DesignImage } from "@/components/DesignArt";
 import { OrderStatusBadge } from "@/components/StatusBadge";
 import { Card, Money, PageHeader, StatCard } from "@/components/ui";
-import { auditEvents, customers, monthlyPnl, staffUsers, weekKpis } from "@/data/sample";
-import { profitAndLoss } from "@/lib/finance";
 import { useApiQuery } from "@/lib/api";
-import type { CashBookDto, CategoryDto, DeliveryDto, DesignDto, FactoryBalanceDto, PurchaseOrderDto, SaleOrderSummaryDto } from "@/lib/api-types";
+import type {
+  AuditDto,
+  CategoryDto,
+  DeliveryDto,
+  DesignDto,
+  ProfitLossDto,
+  PurchaseOrderDto,
+  ReportSummaryDto,
+  SaleOrderSummaryDto,
+  UserDto,
+} from "@/lib/api-types";
 import { artFor } from "@/lib/catalog";
 import { useMoney, useRole, useSession } from "@/lib/session";
 
@@ -106,6 +114,7 @@ function ManagerDashboard() {
   const late = useApiQuery<PurchaseOrderDto[]>("/api/purchase-orders?status=late").data ?? [];
   const waiting = useApiQuery<PurchaseOrderDto[]>("/api/purchase-orders?status=pendingApproval").data ?? [];
   const awaitingGoods = useApiQuery<PurchaseOrderDto[]>("/api/purchase-orders?status=awaitingGoods&take=300").data;
+  const summary = useApiQuery<ReportSummaryDto>("/api/reports/summary").data;
   const scheduled = useApiQuery<DeliveryDto[]>("/api/deliveries?status=scheduled&take=300").data;
   const ready = useApiQuery<SaleOrderSummaryDto[]>("/api/sale-orders?status=received&take=300").data ?? [];
   const noTeam = (scheduled ?? []).filter((d) => d.team.length === 0);
@@ -114,8 +123,8 @@ function ManagerDashboard() {
     <>
       <PageHeader title={t("manager.title")} subtitle={t("manager.subtitle")} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard icon={<ShoppingCart className="size-5" />} value={money(weekKpis.sales)} label={t("manager.salesWeek")} />
-        <StatCard icon={<Wallet className="size-5" />} value={money(weekKpis.collections)} label={t("manager.collections")} tone="blue" />
+        <StatCard icon={<ShoppingCart className="size-5" />} value={summary ? money(summary.salesThisWeek) : "…"} label={t("manager.salesWeek")} />
+        <StatCard icon={<Wallet className="size-5" />} value={summary ? money(summary.collectionsThisWeek) : "…"} label={t("manager.collections")} tone="blue" />
         <StatCard icon={<Factory className="size-5" />} value={awaitingGoods === undefined ? "…" : String(awaitingGoods.length)} label={t("manager.factoryOrders")} tone="amber" />
         <StatCard icon={<Truck className="size-5" />} value={scheduled === undefined ? "…" : String(scheduled.length)} label={t("manager.pendingDeliveries")} tone="purple" />
       </div>
@@ -127,7 +136,7 @@ function ManagerDashboard() {
         <ActionTile href="/deliveries" icon={<Truck className="size-6" />} title={t("manager.deliver")} hint={t("manager.deliverHint")} tone="bg-brand-100 text-brand-700" />
         <ActionTile href="/expenses" icon={<Receipt className="size-6" />} title={t("manager.expenses")} hint={t("manager.expensesHint")} tone="bg-orange-100 text-orange-700" />
         <ActionTile href="/finance/cash-book" icon={<Wallet className="size-6" />} title={t("manager.cashInOut")} hint={t("manager.cashInOutHint")} tone="bg-brand-100 text-brand-700" />
-        <ActionTile href="/reports/profit-loss" icon={<BarChart3 className="size-6" />} title={t("manager.reports")} hint={t("manager.reportsHint")} tone="bg-violet-100 text-violet-700" />
+        <ActionTile href="/reports" icon={<BarChart3 className="size-6" />} title={t("manager.reports")} hint={t("manager.reportsHint")} tone="bg-violet-100 text-violet-700" />
         <ActionTile href="/finance/cash-book" icon={<CalendarCheck className="size-6" />} title={t("manager.todaySummary")} hint={t("manager.todaySummaryHint")} tone="bg-brand-100 text-brand-700" />
       </div>
 
@@ -172,46 +181,52 @@ function ManagerDashboard() {
 
 function AdminDashboard() {
   const t = useTranslations("dashboard");
+  const tl = useTranslations("auditLog");
   const money = useMoney();
-  const ta = useTranslations("audit");
-  const pnl = profitAndLoss(monthlyPnl);
-  const receivables = customers.reduce((s, c) => s + c.balance, 0);
-  // Sample figure until factory payments are recorded (Phase 4).
-  // From the books: still owed to factories, and today's cash in hand.
-  const payables = (useApiQuery<FactoryBalanceDto[]>("/api/finance/factories").data ?? []).reduce((s, f) => s + Math.max(0, f.owed), 0);
-  const cash = useApiQuery<CashBookDto>("/api/finance/cash-book").data?.accounts.find((a) => a.key === "cash")?.closing ?? 0;
+  const format = useFormatter();
+  // All from the books and records.
+  const summary = useApiQuery<ReportSummaryDto>("/api/reports/summary").data;
+  const pnl = useApiQuery<ProfitLossDto>("/api/reports/profit-loss").data;
+  const activeUsers = (useApiQuery<UserDto[]>("/api/admin/users").data ?? []).filter((u) => u.isActive).length;
+  const recent = useApiQuery<AuditDto[]>("/api/admin/audit?take=6").data ?? [];
+  const value = (n: number | undefined) => (n === undefined ? "…" : money(n));
   return (
     <>
       <PageHeader title={t("admin.title")} subtitle={t("admin.subtitle")} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard icon={<BarChart3 className="size-5" />} value={money(pnl.netOperatingProfit)} label={t("admin.netProfitMonth")} />
-        <StatCard icon={<HandCoins className="size-5" />} value={money(receivables)} label={t("admin.receivables")} tone="amber" />
-        <StatCard icon={<Factory className="size-5" />} value={money(payables)} label={t("admin.payables")} tone="red" />
-        <StatCard icon={<Wallet className="size-5" />} value={money(cash)} label={t("admin.cashToday")} tone="blue" />
+        <StatCard icon={<BarChart3 className="size-5" />} value={value(summary?.netProfitThisMonth)} label={t("admin.netProfitMonth")} />
+        <StatCard icon={<HandCoins className="size-5" />} value={value(summary?.receivables)} label={t("admin.receivables")} tone="amber" />
+        <StatCard icon={<Factory className="size-5" />} value={value(summary?.payables)} label={t("admin.payables")} tone="red" />
+        <StatCard icon={<Wallet className="size-5" />} value={value(summary?.cashToday)} label={t("admin.cashToday")} tone="blue" />
       </div>
 
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
         <Card className="p-4">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="font-semibold text-brand-900">{t("admin.margins")}</h2>
-            <Link href="/reports/profit-loss" className="text-sm font-medium text-brand-700">{t("viewAll")}</Link>
+            <Link href="/reports" className="text-sm font-medium text-brand-700">{t("viewAll")}</Link>
           </div>
           <dl className="grid grid-cols-2 gap-3 text-sm">
-            <div className="rounded-xl bg-brand-50 p-3"><dt className="text-zinc-600">{t("admin.grossMargin")}</dt><dd className="text-xl font-semibold">{pnl.grossMarginPct}%</dd></div>
-            <div className="rounded-xl bg-brand-50 p-3"><dt className="text-zinc-600">{t("admin.operatingMargin")}</dt><dd className="text-xl font-semibold">{pnl.operatingMarginPct}%</dd></div>
+            <div className="rounded-xl bg-brand-50 p-3"><dt className="text-zinc-600">{t("admin.grossMargin")}</dt><dd className="text-xl font-semibold">{pnl ? `${pnl.grossMarginPct}%` : "…"}</dd></div>
+            <div className="rounded-xl bg-brand-50 p-3"><dt className="text-zinc-600">{t("admin.operatingMargin")}</dt><dd className="text-xl font-semibold">{pnl ? `${pnl.operatingMarginPct}%` : "…"}</dd></div>
           </dl>
           <Link href="/admin/users" className="mt-4 flex items-center gap-3 rounded-xl border border-black/5 p-3 text-sm hover:bg-sand-50">
             <ShieldCheck className="size-5 text-brand-700" />
-            {t("admin.activeUsers", { count: staffUsers.filter((u) => u.active).length })}
+            {t("admin.activeUsers", { count: activeUsers })}
           </Link>
         </Card>
         <Card className="p-4">
           <h2 className="mb-3 font-semibold text-brand-900">{t("admin.recentActivity")}</h2>
           <ul className="space-y-3 text-sm">
-            {auditEvents.map((e) => (
-              <li key={e.when + e.ref} className="flex justify-between gap-3">
-                <span>{ta(e.action, { who: e.who, ref: e.ref })}</span>
-                <span className="shrink-0 text-xs text-zinc-500">{e.when}</span>
+            {recent.map((e) => (
+              <li key={e.id} className="flex justify-between gap-3">
+                <span className="min-w-0">
+                  <span className="font-medium">{e.userName ?? tl("system")}</span>{" "}
+                  {tl.has(`actions.${e.action}`) ? tl(`actions.${e.action}`) : e.action}{" "}
+                  {tl.has(`types.${e.entityType}`) ? tl(`types.${e.entityType}`) : e.entityType}
+                  {e.label && <span className="text-zinc-600">: {e.label}</span>}
+                </span>
+                <span className="shrink-0 text-xs text-zinc-500">{format.dateTime(new Date(e.at), { dateStyle: "short", timeStyle: "short" })}</span>
               </li>
             ))}
           </ul>
@@ -220,7 +235,7 @@ function AdminDashboard() {
       <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <ActionTile href="/orders" icon={<ClipboardList className="size-6" />} title={t("admin.allOrders")} tone="bg-sky-100 text-sky-700" />
         <ActionTile href="/finance/cash-book" icon={<Wallet className="size-6" />} title={t("manager.cashInOut")} tone="bg-brand-100 text-brand-700" />
-        <ActionTile href="/reports/profit-loss" icon={<BarChart3 className="size-6" />} title={t("manager.reports")} tone="bg-violet-100 text-violet-700" />
+        <ActionTile href="/reports" icon={<BarChart3 className="size-6" />} title={t("manager.reports")} tone="bg-violet-100 text-violet-700" />
         <ActionTile href="/admin/users" icon={<Plus className="size-6" />} title={t("admin.manageUsers")} tone="bg-orange-100 text-orange-700" />
       </div>
     </>

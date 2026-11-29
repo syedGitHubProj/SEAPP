@@ -5,3 +5,17 @@
 export function businessToday(now: Date = new Date()): string {
   return new Date(now.getTime() + 5 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
+
+export type PeriodKind = "week" | "month" | "year";
+
+/**
+ * A report period that ends today: this week (from Monday; weeks run Monday to Sunday), this
+ * month or this year, on the business's calendar.
+ */
+export function periodRange(kind: PeriodKind, today: string = businessToday()): { from: string; to: string } {
+  if (kind === "year") return { from: `${today.slice(0, 4)}-01-01`, to: today };
+  if (kind === "month") return { from: `${today.slice(0, 8)}01`, to: today };
+  const d = new Date(`${today}T00:00:00Z`);
+  const sinceMonday = (d.getUTCDay() + 6) % 7;
+  return { from: new Date(d.getTime() - sinceMonday * 86_400_000).toISOString().slice(0, 10), to: today };
+}

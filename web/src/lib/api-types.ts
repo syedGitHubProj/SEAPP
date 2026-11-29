@@ -119,6 +119,10 @@ export interface SettingsDto {
   currencyCode: string;
   currencySymbol: string;
   timeZone: string;
+  /** Printed on customer invoices. */
+  address: string | null;
+  phone: string | null;
+  invoiceFooter: string | null;
 }
 
 export interface AuditDto {
@@ -372,6 +376,8 @@ export interface ExpenseDto {
   salaryMonth: string | null;
   isReversed: boolean;
   reversedReason: string | null;
+  /** The Sale Order this is a direct cost of, if any. */
+  saleOrderNumber: string | null;
 }
 
 export interface FactoryPaymentDto {
@@ -408,4 +414,83 @@ export interface CashBookDto {
   accounts: { key: MoneyAccountKey; name: string; opening: number; in: number; out: number; closing: number }[];
   movements: { entryNumber: string; at: string; description: string; account: MoneyAccountKey; in: number; out: number; sourceType: string }[];
   closing: { id: string; date: string; bookCash: number; countedCash: number; difference: number; reason: string | null; closedBy: string; closedAt: string } | null;
+}
+
+export interface AmountRow {
+  name: string;
+  amount: number;
+}
+
+export interface ProfitLossDto {
+  from: string;
+  to: string;
+  sales: number;
+  costOfSales: number;
+  grossProfit: number;
+  grossMarginPct: number;
+  expenses: AmountRow[];
+  totalExpenses: number;
+  netOperatingProfit: number;
+  operatingMarginPct: number;
+}
+
+export interface BalanceSheetDto {
+  date: string;
+  assets: AmountRow[];
+  totalAssets: number;
+  liabilities: AmountRow[];
+  totalLiabilities: number;
+  equity: AmountRow[];
+  totalEquity: number;
+  balanced: boolean;
+}
+
+export interface SalesReportDto {
+  from: string;
+  to: string;
+  orders: { number: string; orderDate: string; customer: string; salesman: string; status: SaleOrderStatus; total: number; paid: number; balance: number }[];
+  ordersTotal: number;
+  deliveredSales: number;
+  collections: number;
+}
+
+export interface PurchasesReportDto {
+  from: string;
+  to: string;
+  orders: { number: string; orderDate: string; factory: string; saleOrder: string; status: PurchaseOrderStatus; cost: number }[];
+  orderedTotal: number;
+  receivedValue: number;
+  paidToFactories: number;
+}
+
+export interface ReceivablesDto {
+  rows: { number: string; customer: string; phone: string; orderDate: string; status: SaleOrderStatus; delivered: boolean; total: number; paid: number; balance: number }[];
+  total: number;
+  dueNow: number;
+}
+
+export interface PayablesDto {
+  rows: FactoryBalanceDto[];
+  totalOwed: number;
+  totalAdvances: number;
+}
+
+export interface OrderProfitDto {
+  from: string;
+  to: string;
+  rows: { number: string; deliveredOn: string; customer: string; selling: number; factoryCost: number; directExpenses: number; profit: number; marginPct: number }[];
+  selling: number;
+  factoryCost: number;
+  directExpenses: number;
+  profit: number;
+}
+
+/** The dashboards' figures from the books. */
+export interface ReportSummaryDto {
+  salesThisWeek: number;
+  collectionsThisWeek: number;
+  netProfitThisMonth: number;
+  receivables: number;
+  payables: number;
+  cashToday: number;
 }

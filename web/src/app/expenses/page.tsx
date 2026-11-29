@@ -96,7 +96,7 @@ export default function ExpensesPage() {
                 </span>
               ),
             },
-            { key: "category", label: t("category"), render: (e) => e.category },
+            { key: "category", label: t("category"), render: (e) => (e.saleOrderNumber ? `${e.category} · ${e.saleOrderNumber}` : e.category) },
             { key: "number", label: t("number"), render: (e) => <span className="text-zinc-600">{e.number}</span> },
             { key: "method", label: t("method"), render: (e) => tpm(e.method) },
             { key: "by", label: t("enteredBy"), render: (e) => e.enteredBy },
@@ -127,6 +127,7 @@ function AddExpense({ onDone, onCancel }: { onDone: () => void; onCancel: () => 
   const [description, setDescription] = useState("");
   const [amountText, setAmountText] = useState("");
   const [method, setMethod] = useState<PaymentMethod>("cash");
+  const [saleOrderNumber, setSaleOrderNumber] = useState("");
   const amount = parseAmount(amountText);
   return (
     <SaveForm
@@ -134,7 +135,7 @@ function AddExpense({ onDone, onCancel }: { onDone: () => void; onCancel: () => 
       canSave={categoryId !== "" && description.trim() !== "" && amount !== null && amount > 0}
       saveText={t("save")}
       onCancel={onCancel}
-      onSave={() => api("/api/finance/expenses", { method: "POST", json: { categoryId, description, amount, method } }).then(onDone)}
+      onSave={() => api("/api/finance/expenses", { method: "POST", json: { categoryId, description, amount, method, saleOrderNumber } }).then(onDone)}
     >
       <label className="mb-3 block text-sm">
         <span className="mb-1 block font-semibold">{t("category")} *</span>
@@ -154,6 +155,11 @@ function AddExpense({ onDone, onCancel }: { onDone: () => void; onCancel: () => 
         <input inputMode="numeric" className={`${inputClass} font-semibold tabular-nums`} value={amountText} onChange={(e) => setAmountText(e.target.value)} />
       </label>
       <PaymentMethodPicker value={method} onChange={setMethod} noCard label={t("method")} />
+      <label className="mt-4 block text-sm">
+        <span className="mb-1 block font-semibold">{t("forOrder")}</span>
+        <input className={inputClass} placeholder="SO-000145" value={saleOrderNumber} onChange={(e) => setSaleOrderNumber(e.target.value)} />
+        <span className="mt-1 block text-xs text-zinc-500">{t("forOrderHint")}</span>
+      </label>
     </SaveForm>
   );
 }

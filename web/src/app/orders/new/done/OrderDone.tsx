@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, CheckCircle2, Factory } from "lucide-react";
+import { CalendarDays, CheckCircle2, Factory, FileText } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { OrderSteps } from "@/components/OrderFlow";
@@ -63,6 +63,14 @@ export function OrderDone() {
           <LinkButton href={`/orders/view?number=${order.number}`} variant="secondary" className="w-full">
             {t("viewOrder")}
           </LinkButton>
+          <a
+            href={`/api/sale-orders/${order.number}/invoice`}
+            target="_blank"
+            rel="noreferrer"
+            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold text-brand-800 hover:bg-brand-50"
+          >
+            <FileText className="size-4" /> {t("viewInvoice")}
+          </a>
           <LinkButton href="/catalog" variant="ghost" className="w-full">
             {t("createAnother")}
           </LinkButton>

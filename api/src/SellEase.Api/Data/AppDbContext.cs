@@ -66,6 +66,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(x => x.CurrencyCode).HasMaxLength(3);
             e.Property(x => x.CurrencySymbol).HasMaxLength(10);
             e.Property(x => x.TimeZone).HasMaxLength(50);
+            e.Property(x => x.Address).HasMaxLength(300);
+            e.Property(x => x.Phone).HasMaxLength(60);
+            e.Property(x => x.InvoiceFooter).HasMaxLength(500);
         });
 
         b.Entity<NumberSequence>(e =>
@@ -327,6 +330,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.HasIndex(x => x.WorkerId);
             e.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Worker>().WithMany().HasForeignKey(x => x.WorkerId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<SaleOrder>().WithMany().HasForeignKey(x => x.SaleOrderId).OnDelete(DeleteBehavior.Restrict);
         });
 
         b.Entity<FactoryPayment>(e =>

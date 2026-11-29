@@ -13,6 +13,9 @@ using SellEase.Api.Sales;
 using SellEase.Api.Domain;
 using SellEase.Api.Setup;
 
+// PDFs (invoices, report exports): QuestPDF's free Community licence, for businesses under US$1M a year.
+QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
+
 var builder = WebApplication.CreateBuilder(args);
 
 // ── Database ────────────────────────────────────────────────────────────────
@@ -128,6 +131,7 @@ app.MapDeliveryEndpoints();
 app.MapWorkerEndpoints();
 app.MapDocumentPhotoEndpoints();
 SellEase.Api.Finance.FinanceEndpoints.MapFinanceEndpoints(app);
+SellEase.Api.Reports.ReportEndpoints.MapReportEndpoints(app);
 
 app.Run();
 

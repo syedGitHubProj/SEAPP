@@ -277,7 +277,14 @@ Work is committed directly to `main` for now, with no pull requests (owner's dec
   - **Cash book** (Manager/Admin): for any day, opening, in, out and closing for cash, bank and card, and every movement. "Move money" between cash, bank and card.
   - **Close the day:** the Manager counts the cash; any difference from the book needs a reason and goes to "Cash over / short". After closing, no money can be recorded that day; an Admin can reopen the day (the difference entry is undone).
   - Admin dashboard: still owed to factories and cash today come from the books.
-- **4b. Reports and exports (next):** sales, purchases, receivables and payables, profit per order, profit and loss, balance sheet for any week, month, year or dates; PDF invoices; PDF and Excel exports; dashboards' remaining figures from the books.
+- **4b. Reports and exports (done, 2026-11-28, owner's choices):**
+  - **Reports page** (Manager/Admin): profit and loss, balance sheet (on any date; profit to date sits in equity so both sides always match), sales (orders taken, sales made on delivery, money collected), purchases (factory orders approved, goods received, paid to factories), what customers owe (delivered ones due now), what is owed to factories (and advances), and profit per order (sold for − factory cost − direct expenses). This week (Monday to Sunday), this month, this year or any dates.
+  - Every report downloads as **Excel** or **PDF**.
+  - An expense can be entered "for" a Sale Order (a direct cost such as its delivery transport); it counts in that order's profit.
+  - **Customer invoice PDF** (no tax): business name, address and phone, the customer, each item at its agreed price, total, paid, balance, payments, and a footer note. Address, phone and footer are set by the Admin in Settings. A Salesman prints invoices for their own Sale Orders only.
+  - Dashboards now take every figure from the books (sales and collections this week, net profit this month, receivables, payables, cash today, margins, active staff, recent activity).
+  - The brief's three worked examples are API tests run through the real screens' endpoints: order profit 48,000; closing cash 178,000; net operating profit 300,000.
+  - PDFs use QuestPDF under its free Community licence (for businesses under US$1M a year in revenue).
 
 *Checkpoint:* the owner or accountant checks the reports against hand calculations.
 

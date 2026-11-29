@@ -10,7 +10,8 @@ namespace SellEase.Api.Tests;
 public sealed record CategoryDto2(Guid Id, string Code, string Name);
 public sealed record ExpenseDto(
     Guid Id, string Number, DateOnly Date, Guid CategoryId, string Category, string Description, decimal Amount, string Method,
-    string EnteredBy, Guid? WorkerId, string? WorkerName, DateOnly? SalaryMonth, bool IsReversed, string? ReversedReason);
+    string EnteredBy, Guid? WorkerId, string? WorkerName, DateOnly? SalaryMonth, bool IsReversed, string? ReversedReason,
+    string? SaleOrderNumber = null);
 public sealed record FactoryPaymentDto(
     Guid Id, string Number, DateOnly Date, Guid FactoryId, string FactoryName, string? PurchaseOrderNumber, decimal Amount,
     string Method, string? Note, string PaidBy, bool IsReversed, string? ReversedReason);

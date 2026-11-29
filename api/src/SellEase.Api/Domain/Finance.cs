@@ -95,6 +95,8 @@ public class Expense : IAudited
     /// <summary>For a salary payment: the worker and the month (first day) it is for.</summary>
     public Guid? WorkerId { get; set; }
     public DateOnly? SalaryMonth { get; set; }
+    /// <summary>A direct cost of one Sale Order (e.g. its delivery transport); counted in that order's profit.</summary>
+    public Guid? SaleOrderId { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public string? ReversedReason { get; set; }
     public DateTimeOffset? ReversedAt { get; set; }

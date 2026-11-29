@@ -33,6 +33,11 @@ public class BusinessSettings : IAudited
     public string CurrencyCode { get; set; } = "PKR";
     public string CurrencySymbol { get; set; } = "Rs.";
     public string TimeZone { get; set; } = "Asia/Karachi";
+    /// <summary>Printed at the top of customer invoices.</summary>
+    public string? Address { get; set; }
+    public string? Phone { get; set; }
+    /// <summary>Printed at the bottom of customer invoices, e.g. return or warranty terms.</summary>
+    public string? InvoiceFooter { get; set; }
 }
 
 /// <summary>The next readable number for a record type, for example SO → SO-000145.</summary>

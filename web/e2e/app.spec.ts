@@ -331,7 +331,7 @@ test.describe("as manager", () => {
     await page.goto("/finance/cash-book");
     await expect(page.getByTestId("closing-cash")).toContainText("Rs.");
     await page.goto("/reports/profit-loss");
-    await expect(page.getByTestId("net-profit")).toContainText("Rs. 300,000");
+    await expect(page.getByTestId("net-profit")).toContainText("Rs.");
   });
 
   test("edits customers but cannot add one from the customer list", async ({ page }) => {
@@ -707,6 +707,45 @@ test.describe("as manager, money", () => {
   });
 });
 
+test.describe("as manager, reports", () => {
+  test.use({ storageState: stateFile("manager") });
+
+  test("each report opens for the chosen dates and downloads as Excel and PDF", async ({ page }) => {
+    await page.goto("/reports");
+    await expect(page.getByRole("heading", { name: "Reports", level: 1 })).toBeVisible();
+    await expect(page.getByTestId("net-profit")).toContainText("Rs.");
+    await page.getByRole("button", { name: "This year" }).click();
+    await expect(page.getByTestId("net-profit")).toContainText("Rs.");
+
+    await page.getByRole("button", { name: "Balance sheet" }).click();
+    await expect(page.getByText("Both sides match.")).toBeVisible();
+    await expect(page.getByText("Profit to date").first()).toBeVisible();
+
+    for (const report of ["Sales", "Purchases", "Customers owe", "Owed to factories", "Profit per order"]) {
+      await page.getByRole("button", { name: report, exact: true }).click();
+      await expect(page.getByRole("button", { name: report, exact: true })).toHaveAttribute("aria-pressed", "true");
+    }
+
+    const excel = page.waitForEvent("download");
+    await page.getByRole("link", { name: "Excel" }).click();
+    expect((await excel).suggestedFilename()).toMatch(/^order-profit-.*\.xlsx$/);
+    const pdf = page.waitForEvent("download");
+    await page.getByRole("link", { name: "PDF" }).click();
+    expect((await pdf).suggestedFilename()).toMatch(/^order-profit-.*\.pdf$/);
+  });
+});
+
+test("a salesman opens the invoice for their Sale Order as a PDF", async ({ page }) => {
+  const number = await placeSaleOrder(page.request, 5_000);
+  await page.goto(`/orders/view?number=${number}`);
+  const link = page.getByRole("link", { name: "Invoice (PDF)" });
+  await expect(link).toBeVisible();
+  const response = await page.request.get((await link.getAttribute("href"))!);
+  expect(response.ok()).toBeTruthy();
+  expect(response.headers()["content-type"]).toContain("application/pdf");
+  expect((await response.body()).subarray(0, 4).toString()).toBe("%PDF");
+});
+
 test.describe("as admin", () => {
   test.use({ storageState: stateFile("admin") });
 
@@ -730,9 +769,14 @@ test.describe("as admin", () => {
     await page.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText("Not valid")).toBeVisible();
     await code.fill("PKR");
+    await page.getByLabel(/^Address/).fill("Main Boulevard, Gulberg III, Lahore");
+    await page.getByLabel(/^Phone/).fill("042-35761234");
+    await page.getByLabel(/^Invoice footer note/).fill("Goods once delivered will not be taken back.");
     await page.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText("Saved. Amounts now show like Rs. 228,000.")).toBeVisible();
     await expect(page.getByText("Asia/Karachi")).toBeVisible();
+    await page.reload();
+    await expect(page.getByLabel(/^Address/)).toHaveValue("Main Boulevard, Gulberg III, Lahore");
   });
 
   test("the audit log shows who changed a customer", async ({ page }) => {
@@ -781,6 +825,7 @@ const listPages = [
   ["/workers", "Workers"],
   ["/expenses", "Expenses"],
   ["/finance/cash-book", "Cash book"],
+  ["/reports", "Reports"],
   ["/admin/users", "Users & roles"],
   ["/admin/settings", "Settings"],
   ["/admin/audit", "Audit log"],

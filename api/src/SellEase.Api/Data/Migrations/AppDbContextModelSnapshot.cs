@@ -357,6 +357,10 @@ namespace SellEase.Api.Data.Migrations
                     b.Property<int>("Id")
                         .HasColumnType("integer");
 
+                    b.Property<string>("Address")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
                     b.Property<string>("BusinessName")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -371,6 +375,14 @@ namespace SellEase.Api.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)");
+
+                    b.Property<string>("InvoiceFooter")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
 
                     b.Property<string>("TimeZone")
                         .IsRequired()
@@ -962,6 +974,9 @@ namespace SellEase.Api.Data.Migrations
                     b.Property<DateOnly?>("SalaryMonth")
                         .HasColumnType("date");
 
+                    b.Property<Guid?>("SaleOrderId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("WorkerId")
                         .HasColumnType("uuid");
 
@@ -973,6 +988,8 @@ namespace SellEase.Api.Data.Migrations
 
                     b.HasIndex("Number")
                         .IsUnique();
+
+                    b.HasIndex("SaleOrderId");
 
                     b.HasIndex("WorkerId");
 
@@ -1926,6 +1943,11 @@ namespace SellEase.Api.Data.Migrations
                         .HasForeignKey("AccountId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("SellEase.Api.Domain.SaleOrder", null)
+                        .WithMany()
+                        .HasForeignKey("SaleOrderId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("SellEase.Api.Domain.Worker", null)
                         .WithMany()
