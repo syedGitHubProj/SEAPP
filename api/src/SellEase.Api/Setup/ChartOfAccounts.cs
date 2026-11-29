@@ -17,6 +17,7 @@ public static class ChartOfAccounts
         A("1200", "Stock (received, not delivered)", AccountType.Asset, Accounts.Stock),
         A("2000", "Customer advances", AccountType.Liability, Accounts.CustomerAdvances),
         A("2100", "Owed to factories", AccountType.Liability, Accounts.FactoryPayables),
+        A("2200", "Commission owed to staff", AccountType.Liability, Accounts.CommissionPayable),
         A("3000", "Owner's capital", AccountType.Equity, Accounts.OwnerCapital),
         A("4000", "Sales", AccountType.Income, Accounts.Sales),
         A("5000", "Cost of goods sold", AccountType.Expense, Accounts.CostOfSales),
@@ -27,6 +28,7 @@ public static class ChartOfAccounts
         A("6040", "Refreshments (lunch, tea)", AccountType.Expense, category: true),
         A("6050", "Repairs and maintenance", AccountType.Expense, category: true),
         A("6060", "Marketing", AccountType.Expense, category: true),
+        A("6070", "Sales commission", AccountType.Expense, Accounts.Commission),
         A("6090", "Other expenses", AccountType.Expense, category: true),
         A("6900", "Cash over / short", AccountType.Expense, Accounts.CashOverShort),
     ];

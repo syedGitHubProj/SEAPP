@@ -12,7 +12,8 @@ namespace SellEase.Api.Sales;
 /// </summary>
 public static class SaleOrderProgress
 {
-    public static async Task SyncAsync(AppDbContext db, Guid saleOrderId)
+    /// <param name="ledger">When given, a newly completed order records its salesman's commission.</param>
+    public static async Task SyncAsync(AppDbContext db, Guid saleOrderId, Finance.Ledger? ledger = null)
     {
         var order = await db.SaleOrders.Include(o => o.Lines).Include(o => o.Payments).FirstAsync(o => o.Id == saleOrderId);
         if (order.Status == SaleOrderStatus.Cancelled) return;
@@ -23,6 +24,7 @@ public static class SaleOrderProgress
             order.Status = status;
             order.UpdatedAt = DateTimeOffset.UtcNow;
         }
+        if (ledger is not null) await Finance.Commissions.EarnIfCompletedAsync(db, ledger, order);
     }
 
     private static async Task<SaleOrderStatus> WorkOutAsync(AppDbContext db, SaleOrder order)

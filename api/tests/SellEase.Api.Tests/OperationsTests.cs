@@ -4,7 +4,8 @@ using System.Text.Json;
 
 namespace SellEase.Api.Tests;
 
-public sealed record WorkerDto(Guid Id, string Number, string Name, string Phone, string? Address, string Role, decimal? MonthlySalary, DateOnly? JoinedOn, bool IsActive, uint Version);
+public sealed record WorkerDto(Guid Id, string Number, string Name, string Phone, string? Address, string Role, decimal? MonthlySalary, DateOnly? JoinedOn, bool IsActive, uint Version,
+    Guid? UserId = null, string? UserName = null, decimal? CommissionPercent = null, decimal CommissionOwed = 0);
 public sealed record ReceiptLineDto(Guid Id, Guid PurchaseOrderLineId, string ItemName, string? DesignName, int Quantity, string Condition, string? Note);
 public sealed record GoodsReceiptDto(
     Guid Id, string Number, string PurchaseOrderNumber, string SaleOrderNumber, string FactoryName, DateOnly ReceivedOn,

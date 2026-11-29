@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Ban, Banknote, Check, Hammer, PackageCheck, Pencil, RotateCcw, X } from "lucide-react";
+import { ArrowLeft, Ban, Banknote, Check, Hammer, PackageCheck, Pencil, Printer, RotateCcw, X } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
@@ -68,6 +68,15 @@ function Detail({ po, reload }: { po: PurchaseOrderDto; reload: () => void }) {
         subtitle={t("subtitle", { factory: po.factoryName, saleOrder: po.saleOrderNumber, customer: po.customerName, by: po.createdBy })}
         actions={
           <span className="flex flex-wrap gap-2">
+            {/* A plain link: the API sends the PDF to print or save. */}
+            <a
+              href={`/api/purchase-orders/${po.number}/pdf`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl px-4 text-sm font-semibold text-brand-800 hover:bg-brand-50"
+            >
+              <Printer className="size-4" /> {t("print")}
+            </a>
             {manages && waiting && (
               <>
                 <Button onClick={() => setPanel("approve")}>

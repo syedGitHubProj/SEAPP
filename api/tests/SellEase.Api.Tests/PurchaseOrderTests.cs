@@ -234,6 +234,27 @@ public class PurchaseOrderTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task A_factory_order_prints_as_a_pdf_for_whoever_can_open_it()
+    {
+        var manager = await api.SignInAsync(ApiFixture.ManagerUser);
+        var factory = await NewFactoryAsync(manager);
+        var salesman = await api.SignInAsync(ApiFixture.SalesmanUser);
+        var so = await Sales.PlacedSofaOrderAsync(salesman);
+        var po = await PlaceAsync(salesman, new { saleOrderNumber = so.Number, factoryId = factory.Id, expectedDate = InTwoWeeks, lines = so.Lines.Select(l => new { saleOrderLineId = l.Id }) });
+
+        foreach (var client in new[] { salesman, manager })
+        {
+            var response = await client.GetAsync($"/api/purchase-orders/{po.Number}/pdf");
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal("application/pdf", response.Content.Headers.ContentType!.MediaType);
+            Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString((await response.Content.ReadAsByteArrayAsync())[..4]));
+        }
+        var other = await api.SignInAsync(ApiFixture.AdminUser);
+        Assert.Equal(HttpStatusCode.OK, (await other.GetAsync($"/api/purchase-orders/{po.Number}/pdf")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await manager.GetAsync("/api/purchase-orders/PO-999999/pdf")).StatusCode);
+    }
+
+    [Fact]
     public async Task Factory_orders_are_in_the_audit_log()
     {
         var manager = await api.SignInAsync(ApiFixture.ManagerUser);

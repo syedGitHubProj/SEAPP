@@ -35,6 +35,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<FactoryPayment> FactoryPayments => Set<FactoryPayment>();
     public DbSet<MoneyTransfer> MoneyTransfers => Set<MoneyTransfer>();
     public DbSet<DayClosing> DayClosings => Set<DayClosing>();
+    public DbSet<SalesCommission> SalesCommissions => Set<SalesCommission>();
+    public DbSet<CommissionPayment> CommissionPayments => Set<CommissionPayment>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configuration)
     {
@@ -231,6 +233,28 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(x => x.Address).HasMaxLength(500);
             e.Property(x => x.Role).HasMaxLength(50);
             e.HasIndex(x => x.Number).IsUnique();
+            // One staff record per app login.
+            e.HasIndex(x => x.UserId).IsUnique().HasFilter("\"UserId\" IS NOT NULL");
+            e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<SalesCommission>(e =>
+        {
+            // A Sale Order earns commission once.
+            e.HasIndex(x => x.SaleOrderId).IsUnique();
+            e.HasIndex(x => x.WorkerId);
+            e.HasOne<SaleOrder>().WithMany().HasForeignKey(x => x.SaleOrderId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Worker>().WithMany().HasForeignKey(x => x.WorkerId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<CommissionPayment>(e =>
+        {
+            e.Property(x => x.Number).HasMaxLength(20);
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.Property(x => x.ReversedReason).HasMaxLength(500);
+            e.Property(x => x.Method).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(x => x.Number).IsUnique();
+            e.HasOne<Worker>().WithMany().HasForeignKey(x => x.WorkerId).OnDelete(DeleteBehavior.Restrict);
         });
 
         b.Entity<DocumentPhoto>(e =>
@@ -315,6 +339,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Factory>().WithMany().HasForeignKey(x => x.FactoryId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<SaleOrder>().WithMany().HasForeignKey(x => x.SaleOrderId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Worker>().WithMany().HasForeignKey(x => x.WorkerId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.AccountId, x.JournalEntryId });
             e.ToTable(t => t.HasCheckConstraint("CK_JournalLines_OneSide", "(\"Debit\" >= 0 AND \"Credit\" >= 0) AND (\"Debit\" = 0 OR \"Credit\" = 0)"));
         });

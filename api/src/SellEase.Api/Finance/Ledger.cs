@@ -24,6 +24,7 @@ public sealed class DayClosedException : Exception;
 /// - Expense (incl. salaries): the expense category ↑, Cash/Bank ↓. Factory purchases are never expenses.
 /// - Money moved (e.g. cash to bank): one money account ↑, the other ↓.
 /// - Day closed with a cash difference: Cash and "Cash over / short".
+/// - Sale Order completed: Sales commission ↑, Commission owed to the salesman ↑. Paid: owed ↓, Cash/Bank ↓.
 /// </summary>
 public sealed class Ledger(AppDbContext db, NumberSequences numbers, ICurrentUser me)
 {
@@ -54,16 +55,19 @@ public sealed class Ledger(AppDbContext db, NumberSequences numbers, ICurrentUse
             Date = date ?? BusinessTime.Today,
         };
 
-        public Entry Debit(Guid account, decimal amount, Guid? factoryId = null, Guid? saleOrderId = null) =>
-            Add(account, amount, 0, factoryId, saleOrderId);
+        public Entry Debit(Guid account, decimal amount, Guid? factoryId = null, Guid? saleOrderId = null, Guid? workerId = null) =>
+            Add(account, amount, 0, factoryId, saleOrderId, workerId);
 
-        public Entry Credit(Guid account, decimal amount, Guid? factoryId = null, Guid? saleOrderId = null) =>
-            Add(account, 0, amount, factoryId, saleOrderId);
+        public Entry Credit(Guid account, decimal amount, Guid? factoryId = null, Guid? saleOrderId = null, Guid? workerId = null) =>
+            Add(account, 0, amount, factoryId, saleOrderId, workerId);
 
-        private Entry Add(Guid account, decimal debit, decimal credit, Guid? factoryId, Guid? saleOrderId)
+        private Entry Add(Guid account, decimal debit, decimal credit, Guid? factoryId, Guid? saleOrderId, Guid? workerId)
         {
             if (debit != 0 || credit != 0)
-                Value.Lines.Add(new JournalLine { AccountId = account, Debit = debit, Credit = credit, FactoryId = factoryId, SaleOrderId = saleOrderId });
+                Value.Lines.Add(new JournalLine
+                {
+                    AccountId = account, Debit = debit, Credit = credit, FactoryId = factoryId, SaleOrderId = saleOrderId, WorkerId = workerId,
+                });
             return this;
         }
     }
@@ -100,8 +104,8 @@ public sealed class Ledger(AppDbContext db, NumberSequences numbers, ICurrentUse
         var entry = new Entry(sourceType, sourceId, description, date);
         foreach (var l in original.Lines)
         {
-            if (l.Debit > 0) entry.Credit(l.AccountId, l.Debit, l.FactoryId, l.SaleOrderId);
-            else entry.Debit(l.AccountId, l.Credit, l.FactoryId, l.SaleOrderId);
+            if (l.Debit > 0) entry.Credit(l.AccountId, l.Debit, l.FactoryId, l.SaleOrderId, l.WorkerId);
+            else entry.Debit(l.AccountId, l.Credit, l.FactoryId, l.SaleOrderId, l.WorkerId);
         }
         return entry;
     }

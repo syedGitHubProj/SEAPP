@@ -12,6 +12,7 @@ public static partial class AdminEndpoints
 {
     public sealed record UserDto(Guid Id, string UserName, string FullName, string Role, bool IsActive);
     public sealed record CreateUserRequest(string UserName, string FullName, string Role, string Password);
+    public sealed record UpdateUserRequest(string? UserName, string? FullName);
     public sealed record SetActiveRequest(bool IsActive);
     public sealed record SetRoleRequest(string Role);
     public sealed record ResetPasswordRequest(string Password);
@@ -140,6 +141,13 @@ public static partial class AdminEndpoints
         ids = IdsOf(nameof(FactoryPayment));
         foreach (var x in await db.FactoryPayments.Where(e => ids.Contains(e.Id)).Select(e => new { e.Id, e.Number }).ToListAsync())
             Add(nameof(FactoryPayment), x.Id, x.Number);
+        ids = IdsOf(nameof(CommissionPayment));
+        foreach (var x in await db.CommissionPayments.Where(e => ids.Contains(e.Id)).Select(e => new { e.Id, e.Number }).ToListAsync())
+            Add(nameof(CommissionPayment), x.Id, x.Number);
+        ids = IdsOf(nameof(SalesCommission));
+        foreach (var x in await db.SalesCommissions.Where(e => ids.Contains(e.Id))
+            .Join(db.SaleOrders, c => c.SaleOrderId, o => o.Id, (c, o) => new { c.Id, o.Number }).ToListAsync())
+            Add(nameof(SalesCommission), x.Id, $"{x.Number} commission");
         ids = IdsOf(nameof(MoneyTransfer));
         foreach (var x in await db.MoneyTransfers.Where(e => ids.Contains(e.Id)).Select(e => new { e.Id, e.Number }).ToListAsync())
             Add(nameof(MoneyTransfer), x.Id, x.Number);
@@ -218,6 +226,27 @@ public static partial class AdminEndpoints
 
             return Results.Created($"/api/admin/users/{user.Id}",
                 new UserDto(user.Id, user.UserName, user.FullName, req.Role, user.IsActive));
+        });
+
+        // Changes a person's name and the username (or phone number) they sign in with.
+        users.MapPut("/{id:guid}", async (Guid id, UpdateUserRequest req, AppDbContext db, UserManager<AppUser> userManager, AuditLog audit) =>
+        {
+            var errors = new Dictionary<string, string[]>();
+            if (string.IsNullOrWhiteSpace(req.FullName)) errors["fullName"] = ["required"];
+            else if (req.FullName.Trim().Length > 200) errors["fullName"] = ["tooLong"];
+            if (errors.Count > 0) return Results.ValidationProblem(errors);
+            var user = await userManager.FindByIdAsync(id.ToString());
+            if (user is null) return Results.NotFound();
+
+            var oldName = user.UserName;
+            user.FullName = req.FullName!.Trim();
+            var renamed = await userManager.SetUserNameAsync(user, UserNames.Normalize(req.UserName ?? ""));
+            if (!renamed.Succeeded) return IdentityProblem(renamed);
+            if (oldName != user.UserName) audit.Record("UserNameChanged", nameof(AppUser), user.Id.ToString(), new { from = oldName, to = user.UserName });
+            await db.SaveChangesAsync();
+
+            var role = (await userManager.GetRolesAsync(user)).FirstOrDefault() ?? "";
+            return Results.Ok(new UserDto(user.Id, user.UserName!, user.FullName, role, user.IsActive));
         });
 
         users.MapPut("/{id:guid}/active", async (Guid id, SetActiveRequest req, ICurrentUser me, UserManager<AppUser> userManager) =>

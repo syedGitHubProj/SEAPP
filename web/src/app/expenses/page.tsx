@@ -8,7 +8,7 @@ import { PaymentMethodPicker } from "@/components/PaymentMethodPicker";
 import { ResponsiveTable } from "@/components/ResponsiveTable";
 import { Badge, Button, Card, LoadState, Money, PageHeader, PrototypeNote } from "@/components/ui";
 import { api, errorKey, useApiQuery } from "@/lib/api";
-import type { ExpenseCategoryDto, ExpenseDto, PaymentMethod } from "@/lib/api-types";
+import type { ExpenseCategoryDto, ExpenseDto, PaymentMethod, WorkerDto } from "@/lib/api-types";
 import { parseAmount } from "@/lib/catalog";
 import { businessToday } from "@/lib/dates";
 import { useCan } from "@/lib/session";
@@ -96,7 +96,7 @@ export default function ExpensesPage() {
                 </span>
               ),
             },
-            { key: "category", label: t("category"), render: (e) => (e.saleOrderNumber ? `${e.category} · ${e.saleOrderNumber}` : e.category) },
+            { key: "category", label: t("category"), render: (e) => [e.category, e.workerName, e.saleOrderNumber].filter(Boolean).join(" · ") },
             { key: "number", label: t("number"), render: (e) => <span className="text-zinc-600">{e.number}</span> },
             { key: "method", label: t("method"), render: (e) => tpm(e.method) },
             { key: "by", label: t("enteredBy"), render: (e) => e.enteredBy },
@@ -128,6 +128,8 @@ function AddExpense({ onDone, onCancel }: { onDone: () => void; onCancel: () => 
   const [amountText, setAmountText] = useState("");
   const [method, setMethod] = useState<PaymentMethod>("cash");
   const [saleOrderNumber, setSaleOrderNumber] = useState("");
+  const [workerId, setWorkerId] = useState("");
+  const staff = useApiQuery<WorkerDto[]>("/api/workers").data ?? [];
   const amount = parseAmount(amountText);
   return (
     <SaveForm
@@ -135,7 +137,7 @@ function AddExpense({ onDone, onCancel }: { onDone: () => void; onCancel: () => 
       canSave={categoryId !== "" && description.trim() !== "" && amount !== null && amount > 0}
       saveText={t("save")}
       onCancel={onCancel}
-      onSave={() => api("/api/finance/expenses", { method: "POST", json: { categoryId, description, amount, method, saleOrderNumber } }).then(onDone)}
+      onSave={() => api("/api/finance/expenses", { method: "POST", json: { categoryId, description, amount, method, saleOrderNumber, workerId: workerId || null } }).then(onDone)}
     >
       <label className="mb-3 block text-sm">
         <span className="mb-1 block font-semibold">{t("category")} *</span>
@@ -155,6 +157,16 @@ function AddExpense({ onDone, onCancel }: { onDone: () => void; onCancel: () => 
         <input inputMode="numeric" className={`${inputClass} font-semibold tabular-nums`} value={amountText} onChange={(e) => setAmountText(e.target.value)} />
       </label>
       <PaymentMethodPicker value={method} onChange={setMethod} noCard label={t("method")} />
+      <label className="mt-4 block text-sm">
+        <span className="mb-1 block font-semibold">{t("forStaff")}</span>
+        <select className={inputClass} value={workerId} onChange={(e) => setWorkerId(e.target.value)}>
+          <option value="">{t("noStaff")}</option>
+          {staff.map((w) => (
+            <option key={w.id} value={w.id}>{w.name} · {w.role}</option>
+          ))}
+        </select>
+        <span className="mt-1 block text-xs text-zinc-500">{t("forStaffHint")}</span>
+      </label>
       <label className="mt-4 block text-sm">
         <span className="mb-1 block font-semibold">{t("forOrder")}</span>
         <input className={inputClass} placeholder="SO-000145" value={saleOrderNumber} onChange={(e) => setSaleOrderNumber(e.target.value)} />

@@ -67,3 +67,25 @@ export async function placeSaleOrder(request: APIRequestContext, advance = 15_00
   expect(created.ok()).toBeTruthy();
   return (await created.json()).number as string;
 }
+
+/**
+ * Takes a Sale Order to delivered (as a Manager): a factory order for all its items, goods received,
+ * a delivery scheduled and marked delivered with a proof photo. Money still owed is noted with a reason.
+ */
+export async function completeOrder(request: APIRequestContext, number: string) {
+  const so = await (await request.get(`/api/sale-orders/${number}`)).json();
+  const factories = await (await request.get("/api/factories")).json();
+  const po = await (await request.post("/api/purchase-orders", {
+    data: { saleOrderNumber: number, factoryId: factories[0].id, expectedDate: inDays(10), lines: so.lines.map((l: { id: string }) => ({ saleOrderLineId: l.id, unitCost: 5000 })) },
+  })).json();
+  const received = await request.post("/api/goods-receipts", {
+    data: { purchaseOrderNumber: po.number, lines: po.lines.map((l: { id: string }) => ({ purchaseOrderLineId: l.id, condition: "good" })) },
+  });
+  expect(received.ok()).toBeTruthy();
+  const delivery = await (await request.post("/api/deliveries", { data: { saleOrderNumber: number, scheduledFor: inDays(2), address: "DHA" } })).json();
+  const photo = await (await request.post("/api/documents/photos", { multipart: { file: { name: "proof.png", mimeType: "image/png", buffer: tinyPng } } })).json();
+  const done = await request.post(`/api/deliveries/${delivery.number}/delivered`, {
+    data: { receivedBy: "Customer", proofPhotoId: photo.id, owingReason: so.balance > 0 ? "Pays later" : null, version: delivery.version },
+  });
+  expect(done.ok()).toBeTruthy();
+}

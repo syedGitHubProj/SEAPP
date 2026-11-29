@@ -1,6 +1,6 @@
 "use client";
 
-import { KeyRound, Plus } from "lucide-react";
+import { KeyRound, Pencil, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { QuickAddForm } from "@/components/QuickAddForm";
@@ -12,7 +12,7 @@ import { useCan, useSession } from "@/lib/session";
 
 const ROLES: ApiRole[] = ["Salesman", "Manager", "Admin"];
 
-type Panel = { mode: "add" } | { mode: "password"; user: UserDto } | null;
+type Panel = { mode: "add" } | { mode: "edit"; user: UserDto } | { mode: "password"; user: UserDto } | null;
 
 export default function UsersPage() {
   const t = useTranslations("users");
@@ -66,6 +66,25 @@ export default function UsersPage() {
           ]}
           onSave={async (v) => {
             await api("/api/admin/users", { method: "POST", json: v });
+            setPanel(null);
+            reload();
+          }}
+          onCancel={() => setPanel(null)}
+        />
+      )}
+
+      {panel?.mode === "edit" && (
+        <QuickAddForm
+          key={panel.user.id}
+          title={`${t("editTitle")}: ${panel.user.fullName}`}
+          initial={{ fullName: panel.user.fullName, userName: panel.user.userName }}
+          fields={[
+            { name: "fullName", label: t("name"), required: true },
+            { name: "userName", label: t("username"), required: true, autoComplete: "off", hint: t("usernameHint") },
+          ]}
+          onSave={async (v) => {
+            await api(`/api/admin/users/${panel.user.id}`, { method: "PUT", json: v });
+            setMessage({ tone: "ok", text: t("updated", { name: v.fullName }) });
             setPanel(null);
             reload();
           }}
@@ -141,9 +160,13 @@ export default function UsersPage() {
               key: "actions",
               label: "",
               align: "end",
-              render: (u) =>
-                u.id === me?.id ? null : (
-                  <span className="inline-flex flex-wrap justify-end gap-1">
+              render: (u) => (
+                <span className="inline-flex flex-wrap justify-end gap-1">
+                  <Button variant="ghost" className="min-h-9 px-2" onClick={() => setPanel({ mode: "edit", user: u })} aria-label={`${t("edit")}: ${u.fullName}`}>
+                    <Pencil className="size-4" />
+                  </Button>
+                  {u.id !== me?.id && (
+                    <>
                     <Button variant="ghost" className="min-h-9 px-2" onClick={() => setPanel({ mode: "password", user: u })} aria-label={`${t("resetPassword")}: ${u.fullName}`}>
                       <KeyRound className="size-4" />
                     </Button>
@@ -157,8 +180,10 @@ export default function UsersPage() {
                     >
                       {u.isActive ? t("switchOff") : t("switchOn")}
                     </Button>
-                  </span>
-                ),
+                    </>
+                  )}
+                </span>
+              ),
             },
           ]}
         />

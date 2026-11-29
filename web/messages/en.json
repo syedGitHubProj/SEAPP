@@ -31,7 +31,7 @@
     "newSaleShort": "New Sale",
     "settings": "Settings",
     "auditLog": "Audit log",
-    "workers": "Workers"
+    "workers": "Staff"
   },
   "roles": {
     "salesman": "Salesman",
@@ -433,9 +433,12 @@
     "reverseTitle": "Reverse {number}",
     "reverseHint": "Use this for an expense entered by mistake. It stays on record, marked \"Reversed\".",
     "save": "Save",
-    "help": "Expenses are entered by a Manager or Admin and count straight away. Salaries are paid from the Workers page.",
+    "help": "Expenses are entered by a Manager or Admin and count straight away. Salaries are paid from the Staff page.",
     "forOrder": "For Sale Order (optional)",
-    "forOrderHint": "A direct cost of one order, e.g. its delivery transport. It counts in that order's profit."
+    "forOrderHint": "A direct cost of one order, e.g. its delivery transport. It counts in that order's profit.",
+    "forStaff": "For staff member (optional)",
+    "noStaff": "Not for a staff member",
+    "forStaffHint": "e.g. an advance or bonus for one person. Salaries are paid from the Staff page."
   },
   "cashBook": {
     "title": "Cash book",
@@ -499,7 +502,11 @@
     "newPassword": "New password",
     "you": "You",
     "switchOffConfirm": "Switch off {name}? They will be signed out within a minute and can't sign in until switched on again.",
-    "passwordReset": "Password changed. Tell {name} the new password in person."
+    "passwordReset": "Password changed. Tell {name} the new password in person.",
+    "edit": "Edit",
+    "editTitle": "Edit",
+    "usernameHint": "What they type to sign in: a name or their phone number.",
+    "updated": "Saved {name}."
   },
   "orderDetail": {
     "notFound": "Sale Order {number} was not found.",
@@ -669,7 +676,10 @@
     "damageNote": "Say what is damaged",
     "unknownWorker": "Pick workers from the list",
     "dayClosed": "Today's cash is closed. An Admin can reopen the day.",
-    "moreThanOrder": "More than is left to pay on this factory order"
+    "moreThanOrder": "More than is left to pay on this factory order",
+    "alreadyLinked": "Already linked to another staff member",
+    "invalidPercent": "Enter a percentage from 0 to 100",
+    "moreThanOwed": "More than is owed"
   },
   "designEditor": {
     "newTitle": "New design",
@@ -798,7 +808,7 @@
       "SalePayment": "Customer payment",
       "PurchaseOrder": "Factory order",
       "PurchaseOrderLine": "Factory order item",
-      "Worker": "Worker",
+      "Worker": "Staff member",
       "GoodsReceipt": "Goods received",
       "GoodsReceiptLine": "Goods received item",
       "Delivery": "Delivery",
@@ -810,7 +820,9 @@
       "DayClosing": "Day closed",
       "JournalEntry": "Journal entry",
       "JournalLine": "Journal line",
-      "Account": "Account"
+      "Account": "Account",
+      "SalesCommission": "Sales commission",
+      "CommissionPayment": "Commission payment"
     },
     "actions": {
       "Added": "Added",
@@ -818,7 +830,8 @@
       "Deleted": "Removed",
       "RoleAssigned": "Role given to",
       "RoleChanged": "Role changed for",
-      "PasswordReset": "Password reset for"
+      "PasswordReset": "Password reset for",
+      "UserNameChanged": "Username changed for"
     }
   },
   "otherItems": {
@@ -892,7 +905,8 @@
     "close": "Close",
     "late": "Late",
     "receive": "Receive goods",
-    "arrivedOn": "Arrived ({receipt})"
+    "arrivedOn": "Arrived ({receipt})",
+    "print": "Print (PDF)"
   },
   "inlineForm": {
     "reasonLabel": "Reason",
@@ -966,23 +980,32 @@
     "moreThanBalance": "That's more than the balance."
   },
   "workers": {
-    "title": "Workers",
-    "subtitle": "Loaders, carpenters and drivers who go on deliveries. They don't sign in.",
-    "add": "Add worker",
-    "addTitle": "New worker",
-    "editTitle": "Edit worker",
+    "title": "Staff",
+    "subtitle": "Everyone who works here. Loaders and drivers don't sign in; a salesman or manager can be linked to their app login.",
+    "add": "Add staff member",
+    "addTitle": "New staff member",
+    "editTitle": "Edit staff member",
     "name": "Name",
     "phone": "Phone",
     "address": "Address",
     "role": "Role",
-    "roleHint": "e.g. Loader, Carpenter, Driver",
+    "roleHint": "e.g. Salesman, Loader, Carpenter, Driver",
     "salary": "Monthly salary",
     "joined": "Date of joining",
     "number": "No.",
-    "empty": "No workers yet.",
-    "showInactive": "Show switched-off workers",
+    "empty": "No staff yet.",
+    "showInactive": "Show switched-off staff",
     "switchOffConfirm": "Switch off {name}? They won't be offered for new deliveries.",
-    "help": "Salaries are seen only by Managers and Admin. Paying salaries comes with finance (Phase 4)."
+    "help": "Salaries and commission are seen only by Managers and Admin. Pay salaries with the money button; commission with the hand button.",
+    "login": "App login",
+    "loginHint": "Only for staff who use the app (e.g. a Salesman). Leave empty for loaders and drivers.",
+    "noLogin": "No app login",
+    "noLoginShort": "No login",
+    "commission": "Commission %",
+    "commissionHint": "For salesmen: earned on each Sale Order they take, once it is delivered and fully paid. e.g. 2",
+    "commissionShort": "Commission",
+    "owed": "Owed",
+    "commissionFor": "Commission for {name}"
   },
   "salary": {
     "pay": "Pay salary",
@@ -1084,5 +1107,28 @@
     "margin": "Margin",
     "orderProfitHint": "Orders delivered in these dates. Direct expenses are expenses entered \"for\" the Sale Order (e.g. its delivery transport). Overheads like rent are not shared out.",
     "empty": "Nothing in these dates."
+  },
+  "commission": {
+    "title": "Commission: {name}",
+    "pay": "Pay commission",
+    "close": "Close",
+    "earned": "Earned",
+    "paid": "Paid",
+    "owed": "Still owed",
+    "payTitle": "Pay commission to {name}",
+    "payHint": "{amount} is owed.",
+    "amount": "Amount",
+    "note": "Note (optional)",
+    "save": "Pay",
+    "orders": "Earned on Sale Orders",
+    "noOrders": "Nothing earned yet. Commission is earned when a Sale Order is delivered and fully paid.",
+    "of": "of",
+    "payments": "Payments",
+    "noPayments": "Nothing paid yet.",
+    "reversed": "Reversed",
+    "reverse": "Reverse",
+    "reverseLabel": "Reverse {number}",
+    "reverseTitle": "Reverse {number}",
+    "reverseHint": "Use this for a payment entered by mistake. It stays on record, marked \"Reversed\"."
   }
 }

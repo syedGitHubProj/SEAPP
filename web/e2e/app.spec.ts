@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { devPassword, inDays, placeSaleOrder, randomPhone, signInByForm, staff, stateFile, tinyPng, unique } from "./helpers";
+import { completeOrder, devPassword, inDays, placeSaleOrder, randomPhone, signInByForm, staff, stateFile, tinyPng, unique } from "./helpers";
 
 // Most tests run signed in as the salesman (see playwright.config.ts); others switch role below.
 
@@ -568,7 +568,7 @@ test.describe("as manager, receiving and delivery", () => {
     // A worker for the delivery team.
     const worker = unique("Rashid");
     await page.goto("/workers");
-    await page.getByRole("button", { name: "Add worker" }).click();
+    await page.getByRole("button", { name: "Add staff member" }).click();
     await page.getByLabel(/^Name/).fill(worker);
     await page.getByLabel(/^Phone/).fill(randomPhone());
     await page.getByLabel(/^Role/).fill("Loader");
@@ -770,6 +770,72 @@ test("a salesman opens the invoice for their Sale Order as a PDF", async ({ page
   expect((await response.body()).subarray(0, 4).toString()).toBe("%PDF");
 });
 
+test("salesman commission: a manager links the login and sets the %, the completed order earns it, and it is paid", async ({ browser }) => {
+  // A new salesman login (made by the admin).
+  const admin = await browser.newContext({ storageState: stateFile("admin") });
+  const userName = `ali${Date.now().toString(36)}`;
+  const fullName = unique("Ali Commission");
+  const made = await admin.request.post("/api/admin/users", { data: { userName, fullName, role: "Salesman", password: devPassword() } });
+  expect(made.ok()).toBeTruthy();
+  await admin.close();
+
+  const manager = await browser.newContext({ storageState: stateFile("manager") });
+  const mp = await manager.newPage();
+  await mp.goto("/workers");
+  await expect(mp.getByRole("heading", { name: "Staff", level: 1 })).toBeVisible();
+  await mp.getByRole("button", { name: "Add staff member" }).click();
+  await mp.getByLabel(/^Name/).fill(fullName);
+  await mp.getByLabel(/^Phone/).fill(randomPhone());
+  await mp.getByLabel(/^Role/).fill("Salesman");
+  await mp.getByLabel(/^App login/).selectOption({ label: `${fullName} (${userName}) · Salesman` });
+  await mp.getByLabel(/^Commission %/).fill("2");
+  await mp.getByRole("button", { name: "Save" }).click();
+  await expect(mp.getByText(userName).filter({ visible: true })).toBeVisible();
+
+  // The salesman takes an order paid in full; the manager completes it.
+  const salesman = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+  const signedIn = await salesman.request.post("/api/auth/sign-in", { data: { userName, password: devPassword() } });
+  expect(signedIn.ok()).toBeTruthy();
+  const number = await placeSaleOrder(salesman.request, 54_000);
+  await salesman.close();
+  await completeOrder(mp.request, number);
+
+  // 2% of 54,000 = 1,080 is owed; part of it is paid.
+  await mp.goto("/workers");
+  await mp.getByRole("button", { name: `Commission for ${fullName}` }).filter({ visible: true }).click();
+  const panel = mp.getByRole("region", { name: `Commission: ${fullName}` });
+  await expect(panel.getByText(number)).toBeVisible();
+  await expect(panel.getByText("Rs. 1,080").first()).toBeVisible();
+  await panel.getByRole("button", { name: "Pay commission" }).click();
+  const pay = mp.getByRole("region", { name: `Pay commission to ${fullName}` });
+  await pay.getByLabel(/^Amount/).fill("1081");
+  await expect(pay.getByRole("button", { name: "Pay" })).toBeDisabled();
+  await pay.getByLabel(/^Amount/).fill("1000");
+  await pay.getByRole("button", { name: "Pay" }).click();
+  await expect(panel.getByText(/^CP-\d{6}/)).toBeVisible();
+  await expect(panel.getByText("Rs. 80").first()).toBeVisible(); // still owed
+  await manager.close();
+});
+
+test.describe("as manager, printing", () => {
+  test.use({ storageState: stateFile("manager") });
+
+  test("a factory order prints as a PDF", async ({ page }) => {
+    const number = await placeSaleOrder(page.request, 0);
+    const so = await (await page.request.get(`/api/sale-orders/${number}`)).json();
+    const factories = await (await page.request.get("/api/factories")).json();
+    const placed = await page.request.post("/api/purchase-orders", {
+      data: { saleOrderNumber: number, factoryId: factories[0].id, expectedDate: inDays(10), lines: so.lines.map((l: { id: string }) => ({ saleOrderLineId: l.id, unitCost: 5000 })) },
+    });
+    const po = (await placed.json()).number as string;
+    await page.goto(`/factory-orders/view?number=${po}`);
+    const link = page.getByRole("link", { name: "Print (PDF)" });
+    const response = await page.request.get((await link.getAttribute("href"))!);
+    expect(response.headers()["content-type"]).toContain("application/pdf");
+    expect((await response.body()).subarray(0, 4).toString()).toBe("%PDF");
+  });
+});
+
 test.describe("as admin", () => {
   test.use({ storageState: stateFile("admin") });
 
@@ -817,6 +883,19 @@ test.describe("as admin", () => {
     await expect(entry).toContainText(staff.admin.userName);
   });
 
+  test("edits a staff account's name", async ({ page }) => {
+    const userName = `edit${Date.now().toString(36)}`;
+    const made = await page.request.post("/api/admin/users", { data: { userName, fullName: unique("Before"), role: "Salesman", password: devPassword() } });
+    const user = await made.json();
+    await page.goto("/admin/users");
+    await page.getByRole("button", { name: `Edit: ${user.fullName}` }).filter({ visible: true }).click();
+    const after = unique("After");
+    await page.getByLabel(/^Full name|^Name/).fill(after);
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText(`Saved ${after}.`)).toBeVisible();
+    await expect(page.getByText(after).filter({ visible: true }).first()).toBeVisible();
+  });
+
   test("creates a staff account that can then sign in", async ({ page, browser }) => {
     const fullName = unique("New Salesman");
     const userName = `staff${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
@@ -846,7 +925,7 @@ const listPages = [
   ["/factory-orders", "Factory orders"],
   ["/receiving", "Receiving"],
   ["/deliveries", "Deliveries"],
-  ["/workers", "Workers"],
+  ["/workers", "Staff"],
   ["/expenses", "Expenses"],
   ["/finance/cash-book", "Cash book"],
   ["/reports", "Reports"],

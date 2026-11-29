@@ -110,7 +110,7 @@ Each new client later means a new `.env`, a new database, one Caddy entry and, f
 | Create factory (purchase) orders against a Sale Order | ✓ (own, no cost, needs approval) | ✓ | ✓ |
 | Approve or reject factory orders, entering the factory cost | | ✓ | ✓ |
 | Add / edit factories | | ✓ | ✓ |
-| Receiving, deliveries, workers, expense approval, cash book, reports | | ✓ | ✓ |
+| Receiving, deliveries, staff (salaries, commission), expenses, cash book, reports | | ✓ | ✓ |
 | Users, roles, settings, audit log, financial corrections (reopen a closed day) | | | ✓ |
 
 Customers are created only on a Sale Order; no screen has an "Add customer" button.
@@ -286,6 +286,11 @@ Work is committed directly to `main` for now, with no pull requests (owner's dec
   - Dashboards now take every figure from the books (sales and collections this week, net profit this month, receivables, payables, cash today, margins, active staff, recent activity).
   - The brief's three worked examples are API tests run through the real screens' endpoints: order profit 48,000; closing cash 178,000; net operating profit 300,000.
   - PDFs use QuestPDF under its free Community licence (for businesses under US$1M a year in revenue).
+- **Owner feedback (2026-11-29):**
+  - **Users & Roles:** Admin can now edit a person's full name and username (or phone number).
+  - **Staff** (the former Workers page; Manager/Admin): everyone who works here, with phone, address, role, salary and joining date. Loaders and drivers have no login; a salesman's or manager's record can be linked to their app login (one record per login). Salaries are paid per staff member; an expense can also be marked "for" a staff member (e.g. an advance or bonus).
+  - **Salesman commission:** a Manager/Admin sets a commission % on the salesman's staff record. When a Sale Order the salesman took is completed (delivered and fully paid), the % of its total is recorded once as "Sales commission" (an expense) owed to them. Manager pays it later (cash or bank, never more than owed); a mistaken payment is reversed. The rate at the time is kept on each order's commission.
+  - **Factory order PDF:** "Print (PDF)" on a factory order: our heading, the factory, dates, each item with design, material, colour and quantity, and the factory cost (not when a Salesman prints it). No customer details or selling prices. Marked when not approved or cancelled.
 
 *Checkpoint:* the owner or accountant checks the reports against hand calculations.
 

@@ -301,6 +301,31 @@ export interface WorkerDto {
   joinedOn: string | null;
   isActive: boolean;
   version: number;
+  /** Their app login, if any (e.g. a Salesman). */
+  userId: string | null;
+  userName: string | null;
+  /** Commission on completed Sale Orders they took, as a % of the order total. */
+  commissionPercent: number | null;
+  /** Commission earned and not yet paid. */
+  commissionOwed: number;
+}
+
+/** An app login a staff record can be linked to. */
+export interface StaffLoginDto {
+  id: string;
+  userName: string;
+  fullName: string;
+  role: ApiRole;
+  /** The staff record it is already linked to, if any. */
+  staffId: string | null;
+}
+
+export interface CommissionDto {
+  earned: number;
+  paid: number;
+  owed: number;
+  orders: { saleOrderNumber: string; earnedOn: string; baseAmount: number; percent: number; amount: number }[];
+  payments: { id: string; number: string; date: string; amount: number; method: PaymentMethod; note: string | null; paidBy: string; isReversed: boolean; reversedReason: string | null }[];
 }
 
 export interface ReceiptLineDto {

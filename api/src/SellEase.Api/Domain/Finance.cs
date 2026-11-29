@@ -41,6 +41,10 @@ public static class Accounts
     public const string CostOfSales = "costOfSales";
     public const string Salaries = "salaries";
     public const string CashOverShort = "cashOverShort";
+    /// <summary>Commission earned by salesmen (an expense).</summary>
+    public const string Commission = "commission";
+    /// <summary>Commission earned and not yet paid (a liability, per staff member).</summary>
+    public const string CommissionPayable = "commissionPayable";
 
     /// <summary>Where money sits: the accounts in the cash book.</summary>
     public static readonly string[] Money = [Cash, Bank, Card];
@@ -77,6 +81,8 @@ public class JournalLine : IAudited
     public Guid? FactoryId { get; set; }
     /// <summary>For lines about a customer's order: which Sale Order.</summary>
     public Guid? SaleOrderId { get; set; }
+    /// <summary>For lines on commission owed: which staff member.</summary>
+    public Guid? WorkerId { get; set; }
 }
 
 /// <summary>Money spent on running the showroom (not factory purchases). Reversed, never deleted.</summary>

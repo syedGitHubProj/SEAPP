@@ -3,8 +3,9 @@ using System.ComponentModel.DataAnnotations;
 namespace SellEase.Api.Domain;
 
 /// <summary>
-/// A worker (loader, carpenter, driver…) who goes on deliveries. Workers don't sign in; the Manager
-/// keeps their details and picks the team for each delivery.
+/// A staff member (shown as "Staff" on screen): loaders, carpenters and drivers who don't sign in, and
+/// salesmen or managers, whose record can be linked to their app login. The Manager keeps their details,
+/// pays salaries and commission against them, and picks delivery teams from them.
 /// </summary>
 public class Worker : EditableRecord
 {
@@ -19,6 +20,43 @@ public class Worker : EditableRecord
     public decimal? MonthlySalary { get; set; }
     /// <summary>Date of joining.</summary>
     public DateOnly? JoinedOn { get; set; }
+    /// <summary>Their app login, if they have one (e.g. a Salesman). One staff record per login.</summary>
+    public Guid? UserId { get; set; }
+    /// <summary>Commission on the Sale Orders they take, as a % of the order total, earned when the order is completed.</summary>
+    public decimal? CommissionPercent { get; set; }
+}
+
+/// <summary>
+/// Commission a salesman earned on one Sale Order, recorded when the order is completed (delivered and
+/// fully paid): the order total × their percentage at that moment. Owed until paid.
+/// </summary>
+public class SalesCommission : IAudited
+{
+    public Guid Id { get; set; }
+    public Guid SaleOrderId { get; set; }
+    public Guid WorkerId { get; set; }
+    public decimal Percent { get; set; }
+    public decimal BaseAmount { get; set; }
+    public decimal Amount { get; set; }
+    public DateOnly EarnedOn { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>Commission paid to a staff member (settles what they are owed). Reversed, never deleted.</summary>
+public class CommissionPayment : IAudited
+{
+    public Guid Id { get; set; }
+    /// <summary>Readable number, e.g. CP-000003.</summary>
+    public required string Number { get; set; }
+    public Guid WorkerId { get; set; }
+    public DateOnly Date { get; set; }
+    public decimal Amount { get; set; }
+    public PaymentMethod Method { get; set; }
+    public string? Note { get; set; }
+    public Guid PaidById { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public string? ReversedReason { get; set; }
+    public DateTimeOffset? ReversedAt { get; set; }
 }
 
 /// <summary>A photo kept as a record: a factory invoice, or proof of delivery. The file is in the photo store.</summary>

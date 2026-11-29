@@ -96,11 +96,11 @@ public static class DeliveryEndpoints
             d.Team.Add(new DeliveryWorker { WorkerId = id });
     }
 
-    private static async Task<IResult> SaveAndSyncAsync(AppDbContext db, Delivery d, bool created = false)
+    private static async Task<IResult> SaveAndSyncAsync(AppDbContext db, Delivery d, bool created = false, Ledger? ledger = null)
     {
         await using var tx = await db.Database.BeginTransactionAsync();
         if (await db.SaveOrConflictAsync() is { } problem) return problem;
-        await SaleOrderProgress.SyncAsync(db, d.SaleOrderId);
+        await SaleOrderProgress.SyncAsync(db, d.SaleOrderId, ledger);
         if (await db.SaveOrConflictAsync() is { } problem2) return problem2;
         await tx.CommitAsync();
         var dto = (await ToDtosAsync(db, [d]))[0];
@@ -211,6 +211,6 @@ public static class DeliveryEndpoints
         }
         await ledger.PostDeliveredAsync(delivery, order, SaleOrderEndpoints.PaidOf(order.Payments), await ledger.CostOfOrderAsync(order.Id),
             BusinessTime.Today, delivery.DeliveredAt!.Value);
-        return await SaveAndSyncAsync(db, delivery);
+        return await SaveAndSyncAsync(db, delivery, ledger: ledger);
     }
 }

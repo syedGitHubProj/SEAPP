@@ -20,7 +20,8 @@ public static class FinanceEndpoints
         string EnteredBy, Guid? WorkerId, string? WorkerName, DateOnly? SalaryMonth, bool IsReversed, string? ReversedReason,
         string? SaleOrderNumber);
     /// <summary><c>SaleOrderNumber</c> (optional): the Sale Order this is a direct cost of, e.g. its delivery transport.</summary>
-    public sealed record ExpenseInput(Guid CategoryId, string? Description, decimal Amount, string? Method, string? SaleOrderNumber = null);
+    /// <summary><c>WorkerId</c> (optional): the staff member it is for, e.g. an advance or a bonus.</summary>
+    public sealed record ExpenseInput(Guid CategoryId, string? Description, decimal Amount, string? Method, string? SaleOrderNumber = null, Guid? WorkerId = null);
     public sealed record SalaryInput(DateOnly? Month, decimal Amount, string? Method, string? Note);
     public sealed record ReasonInput(string? Reason);
 
@@ -106,7 +107,7 @@ public static class FinanceEndpoints
     private static async Task<IResult> SaveExpenseAsync(AppDbContext db, Ledger ledger, Expense expense, string description)
     {
         var entry = new Ledger.Entry(nameof(Expense), expense.Id, $"{expense.Number} {description}", expense.Date)
-            .Debit(expense.AccountId, expense.Amount, saleOrderId: expense.SaleOrderId)
+            .Debit(expense.AccountId, expense.Amount, saleOrderId: expense.SaleOrderId, workerId: expense.WorkerId)
             .Credit(await ledger.IdOfAsync(Ledger.KeyOf(expense.Method)), expense.Amount);
         await ledger.PostAsync(entry);
         db.Expenses.Add(expense);
@@ -129,6 +130,7 @@ public static class FinanceEndpoints
             saleOrderId = await db.SaleOrders.Where(o => o.Number == input.SaleOrderNumber.Trim().ToUpper()).Select(o => (Guid?)o.Id).FirstOrDefaultAsync();
             if (saleOrderId is null) v.Add("saleOrderNumber", "required");
         }
+        if (input.WorkerId is { } staffId && !await db.Workers.AnyAsync(w => w.Id == staffId)) v.Add("workerId", "required");
         if (!v.IsValid) return v.Problem();
 
         var expense = new Expense
@@ -142,6 +144,7 @@ public static class FinanceEndpoints
             Method = method!.Value,
             EnteredById = me.Id!.Value,
             SaleOrderId = saleOrderId,
+            WorkerId = input.WorkerId,
         };
         return await SaveExpenseAsync(db, ledger, expense, expense.Description);
     }

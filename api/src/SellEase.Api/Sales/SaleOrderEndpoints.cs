@@ -335,6 +335,7 @@ public static class SaleOrderEndpoints
         order.UpdatedAt = DateTimeOffset.UtcNow;
         // A delivered order is closed once it is fully paid.
         if (order.Status == SaleOrderStatus.Delivered && PaidOf(order.Payments) >= order.Total) order.Status = SaleOrderStatus.Closed;
+        await Commissions.EarnIfCompletedAsync(db, ledger, order);
         return await db.SaveOrConflictAsync() ?? Results.Ok(await ToDtoAsync(db, order, SeesPrices(user)));
     }
 
