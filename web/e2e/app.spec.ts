@@ -802,6 +802,7 @@ test("salesman commission: the admin adds a salesman with a login and a %, the c
   await form.getByLabel(/^Name/).fill(fullName);
   await form.getByLabel(/^Phone/).fill(randomPhone());
   await expect(form.getByLabel(/^Role/)).toHaveValue("Salesman");
+  await form.getByLabel(/^Commission type/).selectOption({ label: "% of the Sale Order amount" });
   await form.getByLabel(/^Commission %/).fill("2");
   await form.getByRole("radio", { name: "Yes" }).click();
   const radios = form.getByRole("radio", { name: "Create a new login" });
@@ -866,6 +867,34 @@ test.describe("as manager, staff roles", () => {
     await form.getByLabel(/^Phone/).fill(randomPhone());
     await form.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText(role).filter({ visible: true }).first()).toBeVisible();
+  });
+});
+
+test.describe("as manager, fixed commission", () => {
+  test.use({ storageState: stateFile("manager") });
+
+  test("a salesman's commission is a % or a fixed amount per Sale Order, not both", async ({ page }) => {
+    const name = unique("Fixed Rate");
+    await page.goto("/workers");
+    await page.getByRole("button", { name: "Add staff member" }).click();
+    const form = page.getByRole("region", { name: "New staff member" });
+    await form.getByLabel(/^Name/).fill(name);
+    await form.getByLabel(/^Phone/).fill(randomPhone());
+    await expect(form.getByLabel(/^Commission type/)).toHaveValue("none");
+    await form.getByLabel(/^Commission type/).selectOption({ label: "% of the Sale Order amount" });
+    await form.getByLabel(/^Commission %/).fill("2");
+    // Switching to fixed replaces the %: only one box is shown.
+    await form.getByLabel(/^Commission type/).selectOption({ label: "Fixed amount per Sale Order" });
+    await expect(form.getByLabel(/^Commission %/)).toHaveCount(0);
+    await expect(form.getByLabel(/^Commission per Sale Order/)).toHaveValue("");
+    await form.getByLabel(/^Commission per Sale Order/).fill("1000");
+    await form.getByRole("button", { name: "Save" }).click();
+    await expect(form).toHaveCount(0);
+    await expect(page.getByText(name).filter({ visible: true })).toBeVisible();
+
+    const staff = (await (await page.request.get("/api/workers")).json()).find((w: { name: string }) => w.name === name);
+    expect(staff.commissionFixed).toBe(1000);
+    expect(staff.commissionPercent).toBeNull();
   });
 });
 

@@ -1787,6 +1787,9 @@ namespace SellEase.Api.Data.Migrations
                     b.Property<DateOnly>("EarnedOn")
                         .HasColumnType("date");
 
+                    b.Property<bool>("IsFixed")
+                        .HasColumnType("boolean");
+
                     b.Property<decimal>("Percent")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
@@ -1853,6 +1856,10 @@ namespace SellEase.Api.Data.Migrations
                     b.Property<string>("Address")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
+
+                    b.Property<decimal?>("CommissionFixed")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
 
                     b.Property<decimal?>("CommissionPercent")
                         .HasPrecision(18, 2)

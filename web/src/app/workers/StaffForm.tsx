@@ -14,7 +14,7 @@ export const STAFF_ROLES = ["Salesman", "Manager", "Admin"] as const;
 const inputClass = "min-h-11 w-full rounded-xl border border-black/10 bg-white px-3 text-sm";
 
 /**
- * Adds or edits a staff member: details, role, salary, commission, and (Admin only) their app login:
+ * Adds or edits a staff member: details, role, salary, commission (a % or a fixed amount per order), and (Admin only) their app login:
  * No, or Yes with a username and password (or one of the existing logins).
  */
 export function StaffForm({ worker, onDone, onCancel }: { worker: WorkerDto | null; onDone: () => void; onCancel: () => void }) {
@@ -33,8 +33,12 @@ export function StaffForm({ worker, onDone, onCancel }: { worker: WorkerDto | nu
     role: worker?.role ?? "Salesman",
     monthlySalary: worker?.monthlySalary === null || worker === null ? "" : String(worker.monthlySalary),
     joinedOn: worker?.joinedOn ?? "",
-    commissionPercent: worker?.commissionPercent === null || worker === null ? "" : String(worker.commissionPercent),
+    // One commission value: a % of the order total, or a fixed amount per order.
+    commission: worker?.commissionFixed != null ? String(worker.commissionFixed) : worker?.commissionPercent != null ? String(worker.commissionPercent) : "",
   });
+  const [commissionType, setCommissionType] = useState<"none" | "percent" | "fixed">(
+    worker?.commissionFixed != null ? "fixed" : worker?.commissionPercent != null ? "percent" : "none",
+  );
   const hasLogin = worker?.userId != null;
   const [appLogin, setAppLogin] = useState(hasLogin);
   const [userName, setUserName] = useState(worker?.userName ?? "");
@@ -68,7 +72,9 @@ export function StaffForm({ worker, onDone, onCancel }: { worker: WorkerDto | nu
       // Typed amounts that aren't numbers go as -1, so the API reports them next to the field.
       monthlySalary: v.monthlySalary ? parseAmount(v.monthlySalary) ?? -1 : null,
       joinedOn: v.joinedOn || null,
-      commissionPercent: v.commissionPercent ? (Number.isFinite(Number(v.commissionPercent)) ? Number(v.commissionPercent) : -1) : null,
+      // Only the chosen kind is sent; the other is cleared.
+      commissionPercent: commissionType === "percent" && v.commission ? (Number.isFinite(Number(v.commission)) ? Number(v.commission) : -1) : null,
+      commissionFixed: commissionType === "fixed" && v.commission ? parseAmount(v.commission) ?? -1 : null,
       isActive: worker?.isActive ?? true,
       version: worker?.version ?? 0,
       // Only an Admin sends login details; a Manager leaves the login as it is.
@@ -124,12 +130,27 @@ export function StaffForm({ worker, onDone, onCancel }: { worker: WorkerDto | nu
         {field(t("salary"), "monthlySalary", <input className={inputClass} inputMode="numeric" value={v.monthlySalary} onChange={set("monthlySalary")} />)}
         {field(t("joined"), "joinedOn", <input type="date" className={inputClass} value={v.joinedOn} onChange={set("joinedOn")} />)}
         {field(
-          t("commission"),
-          "commissionPercent",
-          <input className={inputClass} inputMode="decimal" value={v.commissionPercent} onChange={set("commissionPercent")} />,
+          t("commissionType"),
+          "commissionType",
+          <select
+            className={inputClass}
+            value={commissionType}
+            onChange={(e) => {
+              setCommissionType(e.target.value as typeof commissionType);
+              setV((s) => ({ ...s, commission: "" }));
+            }}
+          >
+            <option value="none">{t("commissionNone")}</option>
+            <option value="percent">{t("commissionPercentOpt")}</option>
+            <option value="fixed">{t("commissionFixedOpt")}</option>
+          </select>,
           false,
           t("commissionHint"),
         )}
+        {commissionType === "percent" &&
+          field(t("commissionPercent"), "commissionPercent", <input className={inputClass} inputMode="decimal" value={v.commission} onChange={set("commission")} />, false, t("commissionPercentHint"))}
+        {commissionType === "fixed" &&
+          field(t("commissionFixed"), "commissionFixed", <input className={inputClass} inputMode="numeric" value={v.commission} onChange={set("commission")} />, false, t("commissionFixedHint"))}
       </div>
 
       <fieldset className="mt-4 rounded-xl border border-black/10 p-3">

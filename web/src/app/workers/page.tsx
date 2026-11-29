@@ -133,11 +133,16 @@ export default function WorkersPage() {
               label: t("commissionShort"),
               align: "end",
               render: (w) =>
-                w.commissionPercent === null && w.commissionOwed === 0 ? (
+                w.commissionPercent === null && w.commissionFixed === null && w.commissionOwed === 0 ? (
                   "—"
                 ) : (
                   <span className="inline-flex flex-col items-end">
                     {w.commissionPercent !== null && <span>{w.commissionPercent}%</span>}
+                    {w.commissionFixed !== null && (
+                      <span>
+                        <Money amount={w.commissionFixed} /> {t("perOrder")}
+                      </span>
+                    )}
                     {w.commissionOwed > 0 && (
                       <span className="text-xs font-semibold text-red-700">
                         {t("owed")} <Money amount={w.commissionOwed} />
@@ -273,10 +278,11 @@ function PayStaff({ worker, onPaid, onClose, onChanged }: { worker: WorkerDto; o
             <h3 className="mb-2 mt-5 text-sm font-semibold">
               {t("commission")}
               {worker.commissionPercent !== null && <span className="font-normal text-zinc-500"> · {t("rate", { percent: worker.commissionPercent })}</span>}
+              {worker.commissionFixed !== null && <span className="font-normal text-zinc-500"> · {t("rateFixed", { amount: format.number(worker.commissionFixed) })}</span>}
             </h3>
             {outstanding.length === 0 ? (
               <p className="mb-3 flex justify-between rounded-xl border border-black/10 px-3 py-2 text-sm">
-                <span className="text-zinc-600">{worker.commissionPercent === null ? t("noRate") : t("noCommission")}</span>
+                <span className="text-zinc-600">{worker.commissionPercent === null && worker.commissionFixed === null ? t("noRate") : t("noCommission")}</span>
                 <Money amount={0} className="font-semibold" />
               </p>
             ) : (
@@ -284,7 +290,7 @@ function PayStaff({ worker, onPaid, onClose, onChanged }: { worker: WorkerDto; o
                 {outstanding.map((o) => (
                   <li key={o.saleOrderNumber} className="flex flex-wrap justify-between gap-2 px-3 py-2">
                     <span>
-                      <span className="font-medium">{o.saleOrderNumber}</span> · {date(o.earnedOn)} · {o.percent}% {t("of")} <Money amount={o.baseAmount} />
+                      <span className="font-medium">{o.saleOrderNumber}</span> · {date(o.earnedOn)} · {o.isFixed ? t("fixed") : <>{o.percent}% {t("of")} <Money amount={o.baseAmount} /></>}
                     </span>
                     <Money amount={o.outstanding} className="font-semibold" />
                   </li>

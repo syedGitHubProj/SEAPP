@@ -306,6 +306,8 @@ export interface WorkerDto {
   userName: string | null;
   /** Commission on completed Sale Orders they took, as a % of the order total. */
   commissionPercent: number | null;
+  /** Or a fixed commission per completed Sale Order. Never both. */
+  commissionFixed: number | null;
   /** Commission earned and not yet paid. */
   commissionOwed: number;
   /** Whether their app login is switched on. */
@@ -327,7 +329,7 @@ export interface CommissionDto {
   paid: number;
   owed: number;
   /** Each order's commission; payments settle the oldest first, so `outstanding` is what is left on it. */
-  orders: { saleOrderNumber: string; earnedOn: string; baseAmount: number; percent: number; amount: number; outstanding: number }[];
+  orders: { saleOrderNumber: string; earnedOn: string; baseAmount: number; percent: number; amount: number; outstanding: number; isFixed: boolean }[];
   payments: { id: string; number: string; date: string; amount: number; method: PaymentMethod; note: string | null; paidBy: string; isReversed: boolean; reversedReason: string | null }[];
 }
 
@@ -542,10 +544,11 @@ export interface CommissionReportDto {
     staffId: string;
     name: string;
     percent: number | null;
+    fixed: number | null;
     earnedInPeriod: number;
     paidInPeriod: number;
     owedNow: number;
-    orders: { saleOrderNumber: string; earnedOn: string; orderTotal: number; percent: number; amount: number; outstanding: number }[];
+    orders: { saleOrderNumber: string; earnedOn: string; orderTotal: number; percent: number; amount: number; outstanding: number; isFixed: boolean }[];
   }[];
   earnedInPeriod: number;
   paidInPeriod: number;

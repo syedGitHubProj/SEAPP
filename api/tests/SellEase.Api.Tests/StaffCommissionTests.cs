@@ -6,7 +6,7 @@ using SellEase.Api.Auth;
 namespace SellEase.Api.Tests;
 
 public sealed record LoginDto(Guid Id, string UserName, string FullName, string Role, Guid? StaffId);
-public sealed record CommissionRow(string SaleOrderNumber, DateOnly EarnedOn, decimal BaseAmount, decimal Percent, decimal Amount, decimal Outstanding);
+public sealed record CommissionRow(string SaleOrderNumber, DateOnly EarnedOn, decimal BaseAmount, decimal Percent, decimal Amount, decimal Outstanding, bool IsFixed = false);
 public sealed record CommissionPaymentDto(Guid Id, string Number, DateOnly Date, decimal Amount, string Method, string? Note, string PaidBy, bool IsReversed, string? ReversedReason);
 public sealed record CommissionDto(decimal Earned, decimal Paid, decimal Owed, CommissionRow[] Orders, CommissionPaymentDto[] Payments);
 public sealed record UserDto(Guid Id, string UserName, string FullName, string Role, bool IsActive);
@@ -17,14 +17,14 @@ public class StaffCommissionTests(ApiFixture api)
     private Books Books => new(api);
 
     /// <summary>A new Salesman login with a staff record at <paramref name="percent"/> commission.</summary>
-    private async Task<(HttpClient salesman, WorkerDto staff)> SalesmanWithCommissionAsync(decimal? percent)
+    private async Task<(HttpClient salesman, WorkerDto staff)> SalesmanWithCommissionAsync(decimal? percent, decimal? fixedAmount = null)
     {
         var userName = ApiFixture.UniqueName("ali");
         var user = await api.CreateUserAsync(userName, Roles.Salesman);
         var admin = await api.SignInAsync(ApiFixture.AdminUser);
         var staff = await OperationsTests.ReadAsync<WorkerDto>(await admin.PostAsJsonAsync("/api/workers", new
         {
-            name = "Ali Hassan", phone = "0300-1112223", role = "Salesman", monthlySalary = 40_000m, appLogin = true, userId = user.Id, commissionPercent = percent,
+            name = "Ali Hassan", phone = "0300-1112223", role = "Salesman", monthlySalary = 40_000m, appLogin = true, userId = user.Id, commissionPercent = percent, commissionFixed = fixedAmount,
         }), HttpStatusCode.Created);
         return (await api.SignInAsync(userName), staff);
     }
@@ -80,7 +80,7 @@ public class StaffCommissionTests(ApiFixture api)
         var body = new Dictionary<string, object?>
         {
             ["name"] = w.Name, ["phone"] = w.Phone, ["address"] = w.Address, ["role"] = w.Role, ["monthlySalary"] = w.MonthlySalary,
-            ["joinedOn"] = w.JoinedOn, ["isActive"] = w.IsActive, ["version"] = w.Version, ["commissionPercent"] = w.CommissionPercent,
+            ["joinedOn"] = w.JoinedOn, ["isActive"] = w.IsActive, ["version"] = w.Version, ["commissionPercent"] = w.CommissionPercent, ["commissionFixed"] = w.CommissionFixed,
         };
         if (extra is not null)
             foreach (var p in extra.GetType().GetProperties()) body[p.Name] = p.GetValue(extra);
@@ -299,8 +299,8 @@ public class StaffCommissionTests(ApiFixture api)
         Assert.Contains(book.Movements, m => m.Account == "bank" && m.Out == 2_500m && m.Description.Contains("commission"));
     }
 
-    private sealed record ReportOrder(string SaleOrderNumber, DateOnly EarnedOn, decimal OrderTotal, decimal Percent, decimal Amount, decimal Outstanding);
-    private sealed record ReportSalesman(Guid StaffId, string Name, decimal? Percent, decimal EarnedInPeriod, decimal PaidInPeriod, decimal OwedNow, ReportOrder[] Orders);
+    private sealed record ReportOrder(string SaleOrderNumber, DateOnly EarnedOn, decimal OrderTotal, decimal Percent, decimal Amount, decimal Outstanding, bool IsFixed);
+    private sealed record ReportSalesman(Guid StaffId, string Name, decimal? Percent, decimal? Fixed, decimal EarnedInPeriod, decimal PaidInPeriod, decimal OwedNow, ReportOrder[] Orders);
     private sealed record CommissionReport(DateOnly From, DateOnly To, ReportSalesman[] Rows, decimal EarnedInPeriod, decimal PaidInPeriod, decimal OwedNow);
 
     [Fact]
@@ -324,6 +324,52 @@ public class StaffCommissionTests(ApiFixture api)
 
         var summary = await manager.GetFromJsonAsync<SummaryDto>("/api/reports/summary");
         Assert.True(summary!.CommissionOwed >= 1_500m);
+    }
+
+    [Fact]
+    public async Task A_fixed_commission_is_earned_per_completed_order_whatever_its_total()
+    {
+        var (salesman, staff) = await SalesmanWithCommissionAsync(null, 1_000m);
+        Assert.Equal(1_000m, staff.CommissionFixed);
+        Assert.Null(staff.CommissionPercent);
+
+        // Two completed orders of different totals earn 1,000 each.
+        foreach (var total in new[] { 30_000m, 85_000m })
+        {
+            var so = await Books.OrderAsync(salesman, total, advance: total);
+            await DeliverAsync(so);
+        }
+        var manager = await Books.ManagerAsync();
+        var commission = await manager.GetFromJsonAsync<CommissionDto>($"/api/workers/{staff.Id}/commission");
+        Assert.Equal(2, commission!.Orders.Length);
+        Assert.All(commission.Orders, o => { Assert.True(o.IsFixed); Assert.Equal(1_000m, o.Amount); Assert.Equal(0m, o.Percent); });
+        Assert.Equal(2_000m, commission.Owed);
+
+        var report = await manager.GetFromJsonAsync<CommissionReport>("/api/reports/commission");
+        var row = report!.Rows.Single(r => r.StaffId == staff.Id);
+        Assert.Equal(1_000m, row.Fixed);
+        Assert.Null(row.Percent);
+        Assert.Equal(2_000m, row.OwedNow);
+        Assert.True((await manager.GetFromJsonAsync<BalanceSheetDto>("/api/reports/balance-sheet"))!.Balanced);
+    }
+
+    [Fact]
+    public async Task Commission_is_a_percentage_or_a_fixed_amount_not_both()
+    {
+        var manager = await Books.ManagerAsync();
+        var both = await manager.PostAsJsonAsync("/api/workers", new { name = "Both", phone = "0300-1112225", role = "Salesman", commissionPercent = 2m, commissionFixed = 1_000m });
+        Assert.Equal(HttpStatusCode.BadRequest, both.StatusCode);
+        Assert.Contains("commissionBoth", await both.Content.ReadAsStringAsync());
+        var negative = await manager.PostAsJsonAsync("/api/workers", new { name = "Neg", phone = "0300-1112226", role = "Salesman", commissionFixed = -5m });
+        Assert.Contains("commissionFixed", await negative.Content.ReadAsStringAsync());
+
+        // Changing from a % to a fixed amount keeps only the fixed amount.
+        var staff = await OperationsTests.ReadAsync<WorkerDto>(await manager.PostAsJsonAsync("/api/workers",
+            new { name = "Switcher", phone = "0300-1112227", role = "Salesman", commissionPercent = 2m }), HttpStatusCode.Created);
+        var changed = await OperationsTests.ReadAsync<WorkerDto>(await manager.PutAsJsonAsync($"/api/workers/{staff.Id}",
+            StaffBody(staff, new { commissionPercent = (decimal?)null, commissionFixed = 1_500m })));
+        Assert.Equal(1_500m, changed.CommissionFixed);
+        Assert.Null(changed.CommissionPercent);
     }
 
     [Fact]

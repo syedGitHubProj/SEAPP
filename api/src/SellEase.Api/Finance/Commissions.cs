@@ -7,7 +7,8 @@ namespace SellEase.Api.Finance;
 
 /// <summary>
 /// Salesmen's commission. When a Sale Order is completed (delivered and fully paid), the salesman who
-/// took it earns their commission percentage of the order total, if their staff record has one. It is
+/// took it earns their commission percentage of the order total, or their fixed amount per order, if their
+/// staff record has one. It is
 /// recorded once per order, as an expense owed to them, and paid later.
 /// </summary>
 public static class Commissions
@@ -17,23 +18,25 @@ public static class Commissions
     {
         if (order.Status != SaleOrderStatus.Closed) return;
         if (db.SalesCommissions.Local.Any(c => c.SaleOrderId == order.Id) || await db.SalesCommissions.AnyAsync(c => c.SaleOrderId == order.Id)) return;
-        var staff = await db.Workers.FirstOrDefaultAsync(w => w.UserId == order.SalesmanId && w.IsActive && w.CommissionPercent > 0);
+        var staff = await db.Workers.FirstOrDefaultAsync(w => w.UserId == order.SalesmanId && w.IsActive && (w.CommissionPercent > 0 || w.CommissionFixed > 0));
         if (staff is null) return;
 
-        var amount = Math.Round(order.Total * staff.CommissionPercent!.Value / 100m, 2, MidpointRounding.AwayFromZero);
+        var isFixed = staff.CommissionFixed > 0;
+        var amount = isFixed ? staff.CommissionFixed!.Value : Math.Round(order.Total * staff.CommissionPercent!.Value / 100m, 2, MidpointRounding.AwayFromZero);
         if (amount <= 0) return;
         var commission = new SalesCommission
         {
             Id = Guid.CreateVersion7(),
             SaleOrderId = order.Id,
             WorkerId = staff.Id,
-            Percent = staff.CommissionPercent.Value,
+            Percent = isFixed ? 0 : staff.CommissionPercent!.Value,
+            IsFixed = isFixed,
             BaseAmount = order.Total,
             Amount = amount,
             EarnedOn = BusinessTime.Today,
         };
         db.SalesCommissions.Add(commission);
-        var entry = new Ledger.Entry(nameof(SalesCommission), commission.Id, $"{order.Number} commission {commission.Percent:0.##}% to {staff.Name}")
+        var entry = new Ledger.Entry(nameof(SalesCommission), commission.Id, isFixed ? $"{order.Number} commission (fixed) to {staff.Name}" : $"{order.Number} commission {commission.Percent:0.##}% to {staff.Name}")
             .Debit(await ledger.IdOfAsync(Accounts.Commission), amount, saleOrderId: order.Id, workerId: staff.Id)
             .Credit(await ledger.IdOfAsync(Accounts.CommissionPayable), amount, workerId: staff.Id);
         await ledger.PostAsync(entry, checkDayOpen: false);

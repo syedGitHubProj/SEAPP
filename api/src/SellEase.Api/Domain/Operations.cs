@@ -24,6 +24,8 @@ public class Worker : EditableRecord
     public Guid? UserId { get; set; }
     /// <summary>Commission on the Sale Orders they take, as a % of the order total, earned when the order is completed.</summary>
     public decimal? CommissionPercent { get; set; }
+    /// <summary>Or a fixed commission per completed Sale Order they take, e.g. Rs 1,000. Never both.</summary>
+    public decimal? CommissionFixed { get; set; }
 }
 
 /// <summary>
@@ -38,14 +40,17 @@ public class StaffRole : EditableRecord
 
 /// <summary>
 /// Commission a salesman earned on one Sale Order, recorded when the order is completed (delivered and
-/// fully paid): the order total × their percentage at that moment. Owed until paid.
+/// fully paid): the order total × their percentage at that moment, or their fixed amount per order. Owed until paid.
 /// </summary>
 public class SalesCommission : IAudited
 {
     public Guid Id { get; set; }
     public Guid SaleOrderId { get; set; }
     public Guid WorkerId { get; set; }
+    /// <summary>The percentage used, or 0 for a fixed commission.</summary>
     public decimal Percent { get; set; }
+    /// <summary>True when it was a fixed amount per order, not a percentage.</summary>
+    public bool IsFixed { get; set; }
     public decimal BaseAmount { get; set; }
     public decimal Amount { get; set; }
     public DateOnly EarnedOn { get; set; }

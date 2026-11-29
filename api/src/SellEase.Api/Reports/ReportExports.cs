@@ -94,11 +94,12 @@ public static class ReportExports
         var rows = new List<object?[]>();
         foreach (var s in r.Rows)
         {
-            rows.Add([s.Name, s.Percent, s.EarnedInPeriod, s.PaidInPeriod, s.OwedNow]);
-            rows.AddRange(s.Orders.Select(o => new object?[] { $"   {o.SaleOrderNumber} · {o.EarnedOn:d MMM yyyy} · outstanding {o.Outstanding:N0}", o.Percent, o.Amount, null, null }));
+            var rate = s.Fixed is { } f ? $"{f:N0} per order" : s.Percent is { } p ? $"{p:0.##}%" : null;
+            rows.Add([s.Name, rate, s.EarnedInPeriod, s.PaidInPeriod, s.OwedNow]);
+            rows.AddRange(s.Orders.Select(o => new object?[] { $"   {o.SaleOrderNumber} · {o.EarnedOn:d MMM yyyy} · outstanding {o.Outstanding:N0}", o.IsFixed ? "fixed" : $"{o.Percent:0.##}%", o.Amount, null, null }));
         }
         return new ReportTable("Salesmen's commission", $"{period(r.From, r.To)} · owed now is whatever the dates",
-            ["Salesman / Sale Order", "Commission %", "Earned", "Paid", "Owed now"], [false, false, true, true, true], rows,
+            ["Salesman / Sale Order", "Commission", "Earned", "Paid", "Owed now"], [false, false, true, true, true], rows,
             ["Total", null, r.EarnedInPeriod, r.PaidInPeriod, r.OwedNow]);
     }
 

@@ -686,7 +686,8 @@
     "adminOnly": "Only an Admin can change this",
     "unknownRole": "Pick a role from the list",
     "nothingToPay": "Enter a salary or commission to pay",
-    "noLoginForRole": "Only Salesman, Manager and Admin can have an app login"
+    "noLoginForRole": "Only Salesman, Manager and Admin can have an app login",
+    "commissionBoth": "Choose a percentage or a fixed amount per order, not both"
   },
   "designEditor": {
     "newTitle": "New design",
@@ -1005,8 +1006,8 @@
     "switchOffConfirm": "Switch off {name}? They won't be offered for new deliveries.",
     "help": "Salaries and commission are seen only by Managers and Admin. Press the money button to pay a person their salary and commission.",
     "noLoginShort": "No",
-    "commission": "Commission %",
-    "commissionHint": "For salesmen: earned on each Sale Order they take, once it is delivered and fully paid. e.g. 2",
+    "commission": "Commission",
+    "commissionHint": "For salesmen: earned on each Sale Order they take, once it is delivered and fully paid.",
     "commissionShort": "Commission",
     "owed": "Owed",
     "appLogin": "App login",
@@ -1025,7 +1026,16 @@
     "roles": "Roles",
     "withApp": "can use the app",
     "noLoginForRole": "This role has no app login. Only Salesman, Manager and Admin can sign in.",
-    "userNameNewHint": "What they type to sign in: a name or their phone number. If they already have a login (made under Users & Roles), type that username: it is attached and gets this password."
+    "userNameNewHint": "What they type to sign in: a name or their phone number. If they already have a login (made under Users & Roles), type that username: it is attached and gets this password.",
+    "commissionType": "Commission type",
+    "commissionNone": "No commission",
+    "commissionPercentOpt": "% of the Sale Order amount",
+    "commissionFixedOpt": "Fixed amount per Sale Order",
+    "commissionPercent": "Commission %",
+    "commissionPercentHint": "e.g. 2 means 2% of each completed Sale Order's total.",
+    "commissionFixed": "Commission per Sale Order",
+    "commissionFixedHint": "e.g. 1000: two completed Sale Orders earn 2000.",
+    "perOrder": "per order"
   },
   "salary": {
     "pay": "Pay salary",
@@ -1133,7 +1143,9 @@
     "commissionOwedNow": "Owed now",
     "of": "of",
     "outstanding": "outstanding",
-    "commissionHint": "Earned and paid are for the dates chosen; \"owed\" is what each salesman is owed today. Pay it from Staff → Pay."
+    "commissionHint": "Earned and paid are for the dates chosen; \"owed\" is what each salesman is owed today. Pay it from Staff → Pay.",
+    "perOrder": "per order",
+    "fixed": "fixed"
   },
   "pay": {
     "title": "Pay {name}",
@@ -1164,7 +1176,9 @@
     "reverseHint": "Use this for a commission payment entered by mistake. It stays on record, marked \"Reversed\".",
     "salaryReverseHint": "A salary paid by mistake is reversed from the Expenses page.",
     "rate": "{percent}% of each completed Sale Order",
-    "noRate": "No commission % set for this person."
+    "noRate": "No commission set for this person.",
+    "rateFixed": "{amount} for each completed Sale Order",
+    "fixed": "fixed"
   },
   "jobRoles": {
     "title": "Roles",

@@ -43,9 +43,9 @@ public static class ReportEndpoints
     public sealed record SummaryDto(decimal SalesThisWeek, decimal CollectionsThisWeek, decimal NetProfitThisMonth, decimal Receivables, decimal Payables, decimal CashToday,
         decimal CommissionOwed = 0);
 
-    public sealed record CommissionOrderRow(string SaleOrderNumber, DateOnly EarnedOn, decimal OrderTotal, decimal Percent, decimal Amount, decimal Outstanding);
+    public sealed record CommissionOrderRow(string SaleOrderNumber, DateOnly EarnedOn, decimal OrderTotal, decimal Percent, decimal Amount, decimal Outstanding, bool IsFixed = false);
     public sealed record CommissionSalesmanRow(
-        Guid StaffId, string Name, decimal? Percent, decimal EarnedInPeriod, decimal PaidInPeriod, decimal OwedNow, CommissionOrderRow[] Orders);
+        Guid StaffId, string Name, decimal? Percent, decimal? Fixed, decimal EarnedInPeriod, decimal PaidInPeriod, decimal OwedNow, CommissionOrderRow[] Orders);
     public sealed record CommissionReportDto(DateOnly From, DateOnly To, CommissionSalesmanRow[] Rows, decimal EarnedInPeriod, decimal PaidInPeriod, decimal OwedNow);
 
     private static string Camel(Enum value) => JsonNamingPolicy.CamelCase.ConvertName(value.ToString());
@@ -237,11 +237,11 @@ public static class ReportEndpoints
     {
         var (start, end) = PeriodOf(from, to);
         var earned = await db.SalesCommissions.AsNoTracking()
-            .Join(db.SaleOrders, c => c.SaleOrderId, o => o.Id, (c, o) => new { c.WorkerId, o.Number, c.EarnedOn, c.BaseAmount, c.Percent, c.Amount, c.CreatedAt })
+            .Join(db.SaleOrders, c => c.SaleOrderId, o => o.Id, (c, o) => new { c.WorkerId, o.Number, c.EarnedOn, c.BaseAmount, c.Percent, c.IsFixed, c.Amount, c.CreatedAt })
             .OrderBy(c => c.CreatedAt).ToListAsync();
         var payments = await db.CommissionPayments.AsNoTracking().Where(p => p.ReversedAt == null).ToListAsync();
         var staffIds = earned.Select(e => e.WorkerId).Concat(payments.Select(p => p.WorkerId)).Distinct().ToArray();
-        var staff = await db.Workers.AsNoTracking().Where(w => staffIds.Contains(w.Id) || w.CommissionPercent != null).OrderBy(w => w.Name).ToListAsync();
+        var staff = await db.Workers.AsNoTracking().Where(w => staffIds.Contains(w.Id) || w.CommissionPercent != null || w.CommissionFixed != null).OrderBy(w => w.Name).ToListAsync();
 
         var rows = staff.Select(w =>
         {
@@ -254,9 +254,9 @@ public static class ReportEndpoints
                 var settled = Math.Min(toSettle, e.Amount);
                 toSettle -= settled;
                 if (e.EarnedOn >= start && e.EarnedOn <= end)
-                    orders.Add(new CommissionOrderRow(e.Number, e.EarnedOn, e.BaseAmount, e.Percent, e.Amount, e.Amount - settled));
+                    orders.Add(new CommissionOrderRow(e.Number, e.EarnedOn, e.BaseAmount, e.Percent, e.Amount, e.Amount - settled, e.IsFixed));
             }
-            return new CommissionSalesmanRow(w.Id, w.Name, w.CommissionPercent,
+            return new CommissionSalesmanRow(w.Id, w.Name, w.CommissionPercent, w.CommissionFixed,
                 orders.Sum(o => o.Amount), paid.Where(p => p.Date >= start && p.Date <= end).Sum(p => p.Amount),
                 mine.Sum(e => e.Amount) - paid.Sum(p => p.Amount), orders.AsEnumerable().Reverse().ToArray());
         }).ToArray();

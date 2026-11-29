@@ -21,7 +21,7 @@ public static class WorkerEndpoints
         Guid Id, string Number, string Name, string Phone, string? Address, string Role,
         decimal? MonthlySalary, DateOnly? JoinedOn, bool IsActive, uint Version,
         Guid? UserId = null, string? UserName = null, decimal? CommissionPercent = null, decimal CommissionOwed = 0,
-        bool LoginActive = false);
+        bool LoginActive = false, decimal? CommissionFixed = null);
 
     /// <summary>
     /// <c>AppLogin</c>: null leaves their login as it is (what a Manager sends); false removes it (the
@@ -32,7 +32,7 @@ public static class WorkerEndpoints
     public sealed record WorkerInput(
         string? Name, string? Phone, string? Address, string? Role, decimal? MonthlySalary, DateOnly? JoinedOn,
         bool IsActive = true, uint Version = 0, Guid? UserId = null, decimal? CommissionPercent = null,
-        bool? AppLogin = null, string? UserName = null, string? Password = null);
+        bool? AppLogin = null, string? UserName = null, string? Password = null, decimal? CommissionFixed = null);
 
     public sealed record StaffRoleDto(Guid Id, string Name, int SortOrder, bool IsActive, uint Version);
     public sealed record StaffRoleInput(string? Name, int SortOrder, bool IsActive = true, uint Version = 0);
@@ -48,7 +48,7 @@ public static class WorkerEndpoints
     public sealed record LoginDto(Guid Id, string UserName, string FullName, string Role, Guid? StaffId);
 
     /// <summary>One order's commission; payments settle the oldest first, so <c>Outstanding</c> is what is left on it.</summary>
-    public sealed record CommissionRow(string SaleOrderNumber, DateOnly EarnedOn, decimal BaseAmount, decimal Percent, decimal Amount, decimal Outstanding = 0);
+    public sealed record CommissionRow(string SaleOrderNumber, DateOnly EarnedOn, decimal BaseAmount, decimal Percent, decimal Amount, decimal Outstanding = 0, bool IsFixed = false);
     /// <summary>Salary and/or commission paid together. Either amount may be zero, not both.</summary>
     public sealed record PayInput(DateOnly? Month, decimal Salary, decimal Commission, string? Method, string? Note);
     public sealed record CommissionPaymentDto(Guid Id, string Number, DateOnly Date, decimal Amount, string Method, string? Note, string PaidBy, bool IsReversed, string? ReversedReason);
@@ -59,7 +59,7 @@ public static class WorkerEndpoints
     private static string Camel(Enum value) => JsonNamingPolicy.CamelCase.ConvertName(value.ToString());
 
     public static WorkerDto ToDto(Worker w) =>
-        new(w.Id, w.Number, w.Name, w.Phone, w.Address, w.Role, w.MonthlySalary, w.JoinedOn, w.IsActive, w.Version, w.UserId, null, w.CommissionPercent);
+        new(w.Id, w.Number, w.Name, w.Phone, w.Address, w.Role, w.MonthlySalary, w.JoinedOn, w.IsActive, w.Version, w.UserId, null, w.CommissionPercent, CommissionFixed: w.CommissionFixed);
 
     /// <summary>Commission still owed per staff member, from the books.</summary>
     private static async Task<Dictionary<Guid, decimal>> OwedAsync(AppDbContext db)
@@ -171,6 +171,9 @@ public static class WorkerEndpoints
             .Required("role", input.Role, 50);
         if (input.MonthlySalary is { } salary) v.Money("monthlySalary", salary);
         if (input.CommissionPercent is { } pct && (pct < 0 || pct > 100 || pct != Math.Round(pct, 2))) v.Add("commissionPercent", "invalidPercent");
+        if (input.CommissionFixed is { } fixedAmount) v.Money("commissionFixed", fixedAmount);
+        // A percentage or a fixed amount per order, not both.
+        if (input.CommissionPercent > 0 && input.CommissionFixed > 0) v.Add("commissionFixed", "commissionBoth");
 
         // What the login will be after this save.
         var wantsLogin = input.AppLogin ?? current is not null;
@@ -224,7 +227,8 @@ public static class WorkerEndpoints
         worker.Role = role!;
         worker.MonthlySalary = input.MonthlySalary;
         worker.JoinedOn = input.JoinedOn;
-        worker.CommissionPercent = input.CommissionPercent;
+        worker.CommissionPercent = input.CommissionFixed > 0 ? null : input.CommissionPercent;
+        worker.CommissionFixed = input.CommissionFixed > 0 ? input.CommissionFixed : null;
         worker.IsActive = input.IsActive;
 
         if (admin && input.AppLogin is not null)
@@ -328,7 +332,7 @@ public static class WorkerEndpoints
     {
         if (!await db.Workers.AnyAsync(w => w.Id == id)) return Results.NotFound();
         var oldestFirst = await db.SalesCommissions.AsNoTracking().Where(c => c.WorkerId == id)
-            .Join(db.SaleOrders, c => c.SaleOrderId, o => o.Id, (c, o) => new { o.Number, c.EarnedOn, c.BaseAmount, c.Percent, c.Amount, c.CreatedAt })
+            .Join(db.SaleOrders, c => c.SaleOrderId, o => o.Id, (c, o) => new { o.Number, c.EarnedOn, c.BaseAmount, c.Percent, c.IsFixed, c.Amount, c.CreatedAt })
             .OrderBy(c => c.CreatedAt).ToListAsync();
         var payments = await db.CommissionPayments.AsNoTracking().Where(p => p.WorkerId == id).OrderByDescending(p => p.CreatedAt).ToListAsync();
         var userIds = payments.Select(p => p.PaidById).Distinct().ToArray();
@@ -340,7 +344,7 @@ public static class WorkerEndpoints
         {
             var settled = Math.Min(toSettle, c.Amount);
             toSettle -= settled;
-            return new CommissionRow(c.Number, c.EarnedOn, c.BaseAmount, c.Percent, c.Amount, c.Amount - settled);
+            return new CommissionRow(c.Number, c.EarnedOn, c.BaseAmount, c.Percent, c.Amount, c.Amount - settled, c.IsFixed);
         }).Reverse().ToList();
         var total = earned.Sum(e => e.Amount);
         return Results.Ok(new CommissionDto(total, paid, total - paid, earned.ToArray(),

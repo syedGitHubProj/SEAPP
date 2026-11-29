@@ -394,6 +394,11 @@ function Commission({ r }: { r: CommissionReportDto }) {
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h3 className="font-semibold">
                   {s.name} {s.percent !== null && <span className="text-sm font-normal text-zinc-500">· {s.percent}%</span>}
+                  {s.fixed !== null && (
+                    <span className="text-sm font-normal text-zinc-500">
+                      · <Money amount={s.fixed} /> {t("perOrder")}
+                    </span>
+                  )}
                 </h3>
                 <span className="text-sm">
                   {t("owed")}: <Money amount={s.owedNow} className={s.owedNow > 0 ? "font-semibold text-red-700" : "font-semibold"} />
@@ -407,7 +412,7 @@ function Commission({ r }: { r: CommissionReportDto }) {
                   {s.orders.map((o) => (
                     <li key={o.saleOrderNumber} className="flex flex-wrap justify-between gap-2 py-1.5">
                       <span>
-                        {orderLink(o.saleOrderNumber)} · {date(o.earnedOn)} · {o.percent}% {t("of")} <Money amount={o.orderTotal} />
+                        {orderLink(o.saleOrderNumber)} · {date(o.earnedOn)} · {o.isFixed ? t("fixed") : <>{o.percent}% {t("of")} <Money amount={o.orderTotal} /></>}
                       </span>
                       <span>
                         <Money amount={o.amount} />
