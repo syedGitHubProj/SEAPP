@@ -1,6 +1,6 @@
 "use client";
 
-import { Banknote, HandCoins, Pencil, Plus, RotateCcw } from "lucide-react";
+import { Banknote, Pencil, Plus, RotateCcw } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 import { ReasonForm, SaveForm } from "@/components/InlineForm";
@@ -18,8 +18,7 @@ import { StaffForm } from "./StaffForm";
 type Editing =
   | { mode: "add" }
   | { mode: "edit"; worker: WorkerDto }
-  | { mode: "salary"; worker: WorkerDto }
-  | { mode: "commission"; worker: WorkerDto }
+  | { mode: "pay"; worker: WorkerDto }
   | null;
 
 /**
@@ -54,17 +53,17 @@ export default function WorkersPage() {
         }
       />
 
-      {editing?.mode === "salary" && (
-        <PaySalary
+      {editing?.mode === "pay" && (
+        <PayStaff
           key={editing.worker.id}
           worker={editing.worker}
-          onCancel={() => setEditing(null)}
-          onDone={() => setEditing(null)}
+          onClose={() => setEditing(null)}
+          onPaid={() => {
+            setEditing(null);
+            reload();
+          }}
+          onChanged={reload}
         />
-      )}
-
-      {editing?.mode === "commission" && (
-        <Commission key={editing.worker.id} worker={editing.worker} onClose={() => setEditing(null)} onChanged={reload} />
       )}
 
       {(editing?.mode === "add" || editing?.mode === "edit") && (
@@ -151,14 +150,9 @@ export default function WorkersPage() {
               align: "end",
               render: (w) => (
                 <span className="inline-flex flex-wrap justify-end gap-1">
-                  {w.isActive && (
-                    <Button variant="ghost" className="min-h-9 px-2" onClick={() => setEditing({ mode: "salary", worker: w })} aria-label={ts("payFor", { name: w.name })}>
+                  {(w.isActive || w.commissionOwed > 0) && (
+                    <Button variant="ghost" className="min-h-9 px-2" onClick={() => setEditing({ mode: "pay", worker: w })} aria-label={ts("payFor", { name: w.name })}>
                       <Banknote className="size-4" />
-                    </Button>
-                  )}
-                  {(w.commissionPercent !== null || w.commissionOwed !== 0) && (
-                    <Button variant="ghost" className="min-h-9 px-2" onClick={() => setEditing({ mode: "commission", worker: w })} aria-label={t("commissionFor", { name: w.name })}>
-                      <HandCoins className="size-4" />
                     </Button>
                   )}
                   <Button variant="ghost" className="min-h-9 px-2" onClick={() => setEditing({ mode: "edit", worker: w })} aria-label={`${tc("edit")} ${w.name}`}>
@@ -189,167 +183,160 @@ export default function WorkersPage() {
   );
 }
 
-/** Pays a worker's salary for a month (an expense under Salaries), and shows what was paid before. */
-function PaySalary({ worker, onDone, onCancel }: { worker: WorkerDto; onDone: () => void; onCancel: () => void }) {
-  const t = useTranslations("salary");
-  const format = useFormatter();
-  const history = useApiQuery<ExpenseDto[]>(`/api/workers/${worker.id}/salaries`);
-  const [month, setMonth] = useState(businessToday().slice(0, 7));
-  const [amountText, setAmountText] = useState(worker.monthlySalary === null ? "" : String(worker.monthlySalary));
-  const [method, setMethod] = useState<PaymentMethod>("cash");
-  const [note, setNote] = useState("");
-  const amount = parseAmount(amountText);
-  const inputClass = "min-h-11 w-full rounded-xl border border-black/10 bg-white px-3 text-sm";
-  return (
-    <SaveForm
-      title={t("title", { name: worker.name })}
-      canSave={month !== "" && amount !== null && amount > 0}
-      saveText={t("save")}
-      onCancel={onCancel}
-      onSave={() => api(`/api/workers/${worker.id}/salary`, { method: "POST", json: { month: `${month}-01`, amount, method, note } }).then(onDone)}
-    >
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="text-sm">
-          <span className="mb-1 block font-semibold">{t("month")} *</span>
-          <input type="month" className={inputClass} value={month} onChange={(e) => setMonth(e.target.value)} />
-        </label>
-        <label className="text-sm">
-          <span className="mb-1 block font-semibold">{t("amount")} *</span>
-          <input inputMode="numeric" className={`${inputClass} font-semibold tabular-nums`} value={amountText} onChange={(e) => setAmountText(e.target.value)} />
-        </label>
-      </div>
-      <PaymentMethodPicker value={method} onChange={setMethod} noCard />
-      <label className="mt-3 block text-sm">
-        <span className="mb-1 block font-semibold">{t("note")}</span>
-        <input className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} />
-      </label>
-      <h3 className="mt-4 text-sm font-semibold">{t("history")}</h3>
-      {(history.data ?? []).length === 0 ? (
-        <p className="text-sm text-zinc-500">{t("none")}</p>
-      ) : (
-        <ul className="text-sm">
-          {history.data!.map((e) => (
-            <li key={e.id} className={`flex justify-between gap-2 ${e.isReversed ? "text-zinc-400 line-through" : ""}`}>
-              <span>{e.salaryMonth ? format.dateTime(new Date(`${e.salaryMonth}T00:00:00`), { month: "long", year: "numeric" }) : ""}</span>
-              <Money amount={e.amount} />
-            </li>
-          ))}
-        </ul>
-      )}
-    </SaveForm>
-  );
-}
-
-/** A salesman's commission: what each completed Sale Order earned, payments, and paying what is owed. */
-function Commission({ worker, onClose, onChanged }: { worker: WorkerDto; onClose: () => void; onChanged: () => void }) {
-  const t = useTranslations("commission");
+/**
+ * Pays a staff member in one go: their monthly salary (filled in, less anything already paid for that
+ * month) and the commission they are owed (filled in with the full amount), each changeable. Saved as
+ * a salary payment and a commission payment, shown below with earlier payments.
+ */
+function PayStaff({ worker, onPaid, onClose, onChanged }: { worker: WorkerDto; onPaid: () => void; onClose: () => void; onChanged: () => void }) {
+  const t = useTranslations("pay");
   const tpm = useTranslations("paymentMethod");
   const format = useFormatter();
-  const { data, reload } = useApiQuery<CommissionDto>(`/api/workers/${worker.id}/commission`);
-  const [panel, setPanel] = useState<{ kind: "pay" } | { kind: "reverse"; id: string; number: string } | null>(null);
-  const [amountText, setAmountText] = useState("");
+  const salaries = useApiQuery<ExpenseDto[]>(`/api/workers/${worker.id}/salaries`);
+  const commission = useApiQuery<CommissionDto>(`/api/workers/${worker.id}/commission`);
+  const [month, setMonth] = useState(businessToday().slice(0, 7));
+  const [salaryText, setSalaryText] = useState<string | null>(null);
+  const [commissionText, setCommissionText] = useState<string | null>(null);
   const [method, setMethod] = useState<PaymentMethod>("cash");
   const [note, setNote] = useState("");
-  const amount = parseAmount(amountText);
-  const owed = data?.owed ?? 0;
-  const done = () => {
-    setPanel(null);
-    setAmountText("");
-    setNote("");
-    reload();
-    onChanged();
-  };
+  const [reverse, setReverse] = useState<{ id: string; number: string } | null>(null);
+
+  const paidThisMonth = (salaries.data ?? []).filter((e) => !e.isReversed && e.salaryMonth?.startsWith(month)).reduce((s, e) => s + e.amount, 0);
+  const salaryDefault = Math.max(0, (worker.monthlySalary ?? 0) - paidThisMonth);
+  const owed = commission.data?.owed ?? 0;
+  const salary = salaryText === null ? salaryDefault : parseAmount(salaryText || "0");
+  const commissionAmount = commissionText === null ? owed : parseAmount(commissionText || "0");
+  const total = (salary ?? 0) + (commissionAmount ?? 0);
+  const valid = salary !== null && commissionAmount !== null && commissionAmount <= owed && total > 0 && month !== "";
+  const outstanding = (commission.data?.orders ?? []).filter((o) => o.outstanding > 0);
   const date = (d: string) => format.dateTime(new Date(`${d}T00:00:00`), { dateStyle: "medium" });
+  const monthName = (d: string) => format.dateTime(new Date(`${d.slice(0, 7)}-01T00:00:00`), { month: "long", year: "numeric" });
   const inputClass = "min-h-11 w-full rounded-xl border border-black/10 bg-white px-3 text-sm";
 
   return (
-    <Card role="region" aria-label={t("title", { name: worker.name })} className="mb-5 p-4">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-semibold text-brand-900">{t("title", { name: worker.name })}</h2>
-        <span className="flex gap-2">
-          {owed > 0 && panel === null && (
-            <Button onClick={() => setPanel({ kind: "pay" })}>
-              <HandCoins className="size-4" /> {t("pay")}
-            </Button>
-          )}
-          <Button variant="ghost" onClick={onClose}>{t("close")}</Button>
-        </span>
-      </div>
-      <dl className="mb-4 grid grid-cols-3 gap-3 text-sm">
-        <div className="rounded-xl bg-brand-50 p-3"><dt className="text-zinc-600">{t("earned")}</dt><dd className="font-semibold"><Money amount={data?.earned ?? 0} /></dd></div>
-        <div className="rounded-xl bg-brand-50 p-3"><dt className="text-zinc-600">{t("paid")}</dt><dd className="font-semibold"><Money amount={data?.paid ?? 0} /></dd></div>
-        <div className="rounded-xl bg-amber-50 p-3"><dt className="text-zinc-600">{t("owed")}</dt><dd className="font-semibold"><Money amount={owed} /></dd></div>
-      </dl>
-
-      {panel?.kind === "pay" && (
-        <SaveForm
-          title={t("payTitle", { name: worker.name })}
-          hint={t("payHint", { amount: format.number(owed) })}
-          canSave={amount !== null && amount > 0 && amount <= owed}
-          saveText={t("save")}
-          onCancel={() => setPanel(null)}
-          onSave={() => api(`/api/workers/${worker.id}/commission-payments`, { method: "POST", json: { amount, method, note } }).then(done)}
-        >
-          <label className="block text-sm">
-            <span className="mb-1 block font-semibold">{t("amount")} *</span>
-            <input inputMode="numeric" className={`${inputClass} font-semibold tabular-nums`} value={amountText} onChange={(e) => setAmountText(e.target.value)} />
-          </label>
-          <PaymentMethodPicker value={method} onChange={setMethod} noCard />
-          <label className="mt-3 block text-sm">
-            <span className="mb-1 block font-semibold">{t("note")}</span>
-            <input className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} />
-          </label>
-        </SaveForm>
-      )}
-      {panel?.kind === "reverse" && (
+    <div className="mb-5 space-y-3">
+      {reverse && (
         <ReasonForm
-          title={t("reverseTitle", { number: panel.number })}
+          title={t("reverseTitle", { number: reverse.number })}
           hint={t("reverseHint")}
           confirm={t("reverse")}
-          onCancel={() => setPanel(null)}
-          onSave={(reason) => api(`/api/workers/commission-payments/${panel.id}/reverse`, { method: "POST", json: { reason } }).then(done)}
+          onCancel={() => setReverse(null)}
+          onSave={(reason) =>
+            api(`/api/workers/commission-payments/${reverse.id}/reverse`, { method: "POST", json: { reason } }).then(() => {
+              setReverse(null);
+              setCommissionText(null);
+              commission.reload();
+              onChanged();
+            })
+          }
         />
       )}
+      <SaveForm
+        title={t("title", { name: worker.name })}
+        canSave={valid}
+        saveText={total > 0 ? t("payTotal", { amount: format.number(total) }) : t("pay")}
+        onCancel={onClose}
+        onSave={() =>
+          api(`/api/workers/${worker.id}/pay`, {
+            method: "POST",
+            json: { month: `${month}-01`, salary: salary ?? 0, commission: commissionAmount ?? 0, method, note },
+          }).then(onPaid)
+        }
+        messages={{ moreThanOwed: t("moreThanOwed") }}
+      >
+        <h3 className="mb-2 text-sm font-semibold">{t("salary")}</h3>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="text-sm">
+            <span className="mb-1 block font-medium">{t("month")}</span>
+            <input type="month" className={inputClass} value={month} onChange={(e) => { setMonth(e.target.value); setSalaryText(null); }} />
+          </label>
+          <label className="text-sm">
+            <span className="mb-1 block font-medium">{t("salaryAmount")}</span>
+            <input inputMode="numeric" className={`${inputClass} font-semibold tabular-nums`} value={salaryText ?? String(salaryDefault)} onChange={(e) => setSalaryText(e.target.value)} />
+            <span className="mt-1 block text-xs text-zinc-500">
+              {worker.monthlySalary === null ? t("noSalarySet") : t("monthlySalary", { amount: format.number(worker.monthlySalary) })}
+              {paidThisMonth > 0 && ` ${t("alreadyPaid", { amount: format.number(paidThisMonth) })}`}
+            </span>
+          </label>
+        </div>
 
-      <h3 className="mb-1 text-sm font-semibold">{t("orders")}</h3>
-      {(data?.orders ?? []).length === 0 ? (
-        <p className="mb-3 text-sm text-zinc-500">{t("noOrders")}</p>
-      ) : (
-        <ul className="mb-3 divide-y divide-black/5 text-sm">
-          {data!.orders.map((o) => (
-            <li key={o.saleOrderNumber} className="flex flex-wrap justify-between gap-2 py-1.5">
-              <span>
-                <span className="font-medium">{o.saleOrderNumber}</span> · {date(o.earnedOn)} · {o.percent}% {t("of")} <Money amount={o.baseAmount} />
-              </span>
-              <Money amount={o.amount} className="font-semibold" />
-            </li>
-          ))}
-        </ul>
-      )}
-      <h3 className="mb-1 text-sm font-semibold">{t("payments")}</h3>
-      {(data?.payments ?? []).length === 0 ? (
-        <p className="text-sm text-zinc-500">{t("noPayments")}</p>
-      ) : (
-        <ul className="divide-y divide-black/5 text-sm">
-          {data!.payments.map((p) => (
-            <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
-              <span className={p.isReversed ? "text-zinc-400 line-through" : ""}>
-                <span className="font-medium">{p.number}</span> · {date(p.date)} · {tpm(p.method)} · {p.paidBy}
-                {p.note && <span className="text-zinc-500"> · {p.note}</span>}
-              </span>
-              <span className="flex items-center gap-2">
-                {p.isReversed && <Badge tone="gray">{t("reversed")}</Badge>}
-                <Money amount={p.amount} className="font-semibold" />
-                {!p.isReversed && (
-                  <Button variant="ghost" className="min-h-9 px-2" aria-label={t("reverseLabel", { number: p.number })} onClick={() => setPanel({ kind: "reverse", id: p.id, number: p.number })}>
-                    <RotateCcw className="size-4" />
-                  </Button>
-                )}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
+        {(owed > 0 || worker.commissionPercent !== null) && (
+          <>
+            <h3 className="mb-2 mt-5 text-sm font-semibold">{t("commission")}</h3>
+            {outstanding.length === 0 ? (
+              <p className="text-sm text-zinc-500">{t("noCommission")}</p>
+            ) : (
+              <ul className="mb-3 divide-y divide-black/5 rounded-xl border border-black/10 text-sm">
+                {outstanding.map((o) => (
+                  <li key={o.saleOrderNumber} className="flex flex-wrap justify-between gap-2 px-3 py-2">
+                    <span>
+                      <span className="font-medium">{o.saleOrderNumber}</span> · {date(o.earnedOn)} · {o.percent}% {t("of")} <Money amount={o.baseAmount} />
+                    </span>
+                    <Money amount={o.outstanding} className="font-semibold" />
+                  </li>
+                ))}
+                <li className="flex justify-between gap-2 bg-amber-50 px-3 py-2 font-semibold">
+                  <span>{t("owed")}</span>
+                  <Money amount={owed} />
+                </li>
+              </ul>
+            )}
+            {owed > 0 && (
+              <label className="block text-sm">
+                <span className="mb-1 block font-medium">{t("commissionAmount")}</span>
+                <input inputMode="numeric" className={`${inputClass} font-semibold tabular-nums`} value={commissionText ?? String(owed)} onChange={(e) => setCommissionText(e.target.value)} />
+                {commissionAmount !== null && commissionAmount > owed && <span className="mt-1 block text-xs text-red-700">{t("moreThanOwed")}</span>}
+              </label>
+            )}
+          </>
+        )}
+
+        <PaymentMethodPicker value={method} onChange={setMethod} noCard />
+        <label className="mt-3 block text-sm">
+          <span className="mb-1 block font-medium">{t("note")}</span>
+          <input className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} />
+        </label>
+        <p className="mt-3 flex justify-between border-t border-black/5 pt-2 text-sm font-semibold">
+          <span>{t("total")}</span>
+          <Money amount={total} />
+        </p>
+      </SaveForm>
+
+      <Card className="p-4">
+        <h3 className="mb-2 text-sm font-semibold">{t("history")}</h3>
+        {(salaries.data ?? []).length === 0 && (commission.data?.payments ?? []).length === 0 ? (
+          <p className="text-sm text-zinc-500">{t("nothingPaid")}</p>
+        ) : (
+          <ul className="divide-y divide-black/5 text-sm">
+            {(salaries.data ?? []).map((e) => (
+              <li key={e.id} className={`flex flex-wrap justify-between gap-2 py-1.5 ${e.isReversed ? "text-zinc-400 line-through" : ""}`}>
+                <span>
+                  {t("salaryFor", { month: e.salaryMonth ? monthName(e.salaryMonth) : "" })} · {date(e.date)} · {tpm(e.method)} · {e.number}
+                </span>
+                <Money amount={e.amount} />
+              </li>
+            ))}
+            {(commission.data?.payments ?? []).map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
+                <span className={p.isReversed ? "text-zinc-400 line-through" : ""}>
+                  {t("commissionPaid")} · {date(p.date)} · {tpm(p.method)} · {p.number}
+                  {p.note && <span className="text-zinc-500"> · {p.note}</span>}
+                </span>
+                <span className="flex items-center gap-2">
+                  {p.isReversed && <Badge tone="gray">{t("reversed")}</Badge>}
+                  <Money amount={p.amount} />
+                  {!p.isReversed && (
+                    <Button variant="ghost" className="min-h-9 px-2" aria-label={t("reverseLabel", { number: p.number })} onClick={() => setReverse({ id: p.id, number: p.number })}>
+                      <RotateCcw className="size-4" />
+                    </Button>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="mt-2 text-xs text-zinc-500">{t("salaryReverseHint")}</p>
+      </Card>
+    </div>
   );
 }

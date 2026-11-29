@@ -702,14 +702,16 @@ test.describe("as manager, money", () => {
     const created = await page.request.post("/api/workers", { data: { name: worker, phone: randomPhone(), role: "Driver", monthlySalary: 32000 } });
     expect(created.ok()).toBeTruthy();
     await page.goto("/workers");
-    await page.getByRole("button", { name: `Pay salary to ${worker}` }).filter({ visible: true }).click();
-    const pay = page.getByRole("region", { name: `Pay salary: ${worker}` });
-    await expect(pay.getByLabel(/^Amount/)).toHaveValue("32000");
-    await expect(pay.getByText("No salary paid yet.")).toBeVisible();
-    await pay.getByRole("button", { name: "Pay", exact: true }).click();
+    await page.getByRole("button", { name: `Pay ${worker}` }).filter({ visible: true }).click();
+    const pay = page.getByRole("region", { name: `Pay ${worker}` });
+    await expect(pay.getByLabel(/^Salary to pay/)).toHaveValue("32000"); // their monthly salary, filled in
+    await expect(page.getByText("Nothing paid yet.")).toBeVisible();
+    await pay.getByRole("button", { name: "Pay 32,000" }).click();
     await expect(pay).toHaveCount(0); // saved and closed
-    await page.getByRole("button", { name: `Pay salary to ${worker}` }).filter({ visible: true }).click();
-    await expect(page.getByRole("region", { name: `Pay salary: ${worker}` }).getByText("Rs. 32,000")).toBeVisible();
+    await page.getByRole("button", { name: `Pay ${worker}` }).filter({ visible: true }).click();
+    await expect(page.getByText(/^Salary for /)).toBeVisible();
+    // Already paid for this month: nothing more is filled in.
+    await expect(page.getByRole("region", { name: `Pay ${worker}` }).getByLabel(/^Salary to pay/)).toHaveValue("0");
 
     // A factory order (2 × 5,000 + 5,000 cost), paid in part before the goods arrive.
     const number = await placeSaleOrder(page.request, 0);
@@ -810,18 +812,18 @@ test("salesman commission: the admin adds a salesman with a login and a %, the c
 
   // 2% of 54,000 = 1,080 is owed; part of it is paid.
   await mp.goto("/workers");
-  await mp.getByRole("button", { name: `Commission for ${fullName}` }).filter({ visible: true }).click();
-  const panel = mp.getByRole("region", { name: `Commission: ${fullName}` });
-  await expect(panel.getByText(number)).toBeVisible();
-  await expect(panel.getByText("Rs. 1,080").first()).toBeVisible();
-  await panel.getByRole("button", { name: "Pay commission" }).click();
-  const pay = mp.getByRole("region", { name: `Pay commission to ${fullName}` });
-  await pay.getByLabel(/^Amount/).fill("1081");
-  await expect(pay.getByRole("button", { name: "Pay" })).toBeDisabled();
-  await pay.getByLabel(/^Amount/).fill("1000");
-  await pay.getByRole("button", { name: "Pay" }).click();
-  await expect(panel.getByText(/^CP-\d{6}/)).toBeVisible();
-  await expect(panel.getByText("Rs. 80").first()).toBeVisible(); // still owed
+  await mp.getByRole("button", { name: `Pay ${fullName}` }).filter({ visible: true }).click();
+  const pay = mp.getByRole("region", { name: `Pay ${fullName}` });
+  await expect(pay.getByText(number)).toBeVisible(); // the order the commission is owed on
+  await expect(pay.getByLabel(/^Commission to pay/)).toHaveValue("1080"); // filled in with what is owed
+  await pay.getByLabel(/^Commission to pay/).fill("1081");
+  await expect(pay.getByText("That's more than the commission owed.")).toBeVisible();
+  await pay.getByLabel(/^Commission to pay/).fill("1000");
+  await pay.getByRole("button", { name: "Pay 1,000" }).click();
+  await expect(pay).toHaveCount(0);
+  await mp.getByRole("button", { name: `Pay ${fullName}` }).filter({ visible: true }).click();
+  await expect(mp.getByText(/^Commission · .* · CP-\d{6}/)).toBeVisible();
+  await expect(mp.getByRole("region", { name: `Pay ${fullName}` }).getByLabel(/^Commission to pay/)).toHaveValue("80"); // still owed
   await manager.close();
 });
 

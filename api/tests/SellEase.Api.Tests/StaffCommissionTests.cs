@@ -6,7 +6,7 @@ using SellEase.Api.Auth;
 namespace SellEase.Api.Tests;
 
 public sealed record LoginDto(Guid Id, string UserName, string FullName, string Role, Guid? StaffId);
-public sealed record CommissionRow(string SaleOrderNumber, DateOnly EarnedOn, decimal BaseAmount, decimal Percent, decimal Amount);
+public sealed record CommissionRow(string SaleOrderNumber, DateOnly EarnedOn, decimal BaseAmount, decimal Percent, decimal Amount, decimal Outstanding);
 public sealed record CommissionPaymentDto(Guid Id, string Number, DateOnly Date, decimal Amount, string Method, string? Note, string PaidBy, bool IsReversed, string? ReversedReason);
 public sealed record CommissionDto(decimal Earned, decimal Paid, decimal Owed, CommissionRow[] Orders, CommissionPaymentDto[] Payments);
 public sealed record UserDto(Guid Id, string UserName, string FullName, string Role, bool IsActive);
@@ -212,6 +212,46 @@ public class StaffCommissionTests(ApiFixture api)
 
         Assert.Equal(1_000m, (await manager.GetFromJsonAsync<CommissionDto>($"/api/workers/{staff.Id}/commission"))!.Owed);
         Assert.Equal(1, await api.WithDbAsync(db => db.SalesCommissions.CountAsync(c => c.SaleOrderId == so.Id)));
+    }
+
+    [Fact]
+    public async Task Salary_and_commission_are_paid_together_and_recorded_separately()
+    {
+        var (salesman, staff) = await SalesmanWithCommissionAsync(2m);
+        var manager = await Books.ManagerAsync();
+        // Two completed orders: 2% of 100,000 and of 50,000.
+        foreach (var total in new[] { 100_000m, 50_000m })
+        {
+            var so = await Books.OrderAsync(salesman, total, advance: total);
+            await DeliverAsync(so);
+        }
+        var before = await manager.GetFromJsonAsync<CommissionDto>($"/api/workers/{staff.Id}/commission");
+        Assert.Equal(3_000m, before!.Owed);
+
+        var nothing = await manager.PostAsJsonAsync($"/api/workers/{staff.Id}/pay", new { month = "2026-11-01", salary = 0m, commission = 0m, method = "cash" });
+        Assert.Contains("nothingToPay", await nothing.Content.ReadAsStringAsync());
+        var tooMuch = await manager.PostAsJsonAsync($"/api/workers/{staff.Id}/pay", new { month = "2026-11-01", salary = 40_000m, commission = 3_001m, method = "cash" });
+        Assert.Contains("moreThanOwed", await tooMuch.Content.ReadAsStringAsync());
+
+        // Salary 40,000 and 2,500 of the commission, from the bank.
+        var paid = await manager.PostAsJsonAsync($"/api/workers/{staff.Id}/pay", new { month = "2026-11-15", salary = 40_000m, commission = 2_500m, method = "bank", note = "November" });
+        Assert.Equal(HttpStatusCode.OK, paid.StatusCode);
+
+        var salaries = await manager.GetFromJsonAsync<List<ExpenseDto>>($"/api/workers/{staff.Id}/salaries");
+        var salary = Assert.Single(salaries!);
+        Assert.Equal(40_000m, salary.Amount);
+        Assert.Equal(new DateOnly(2026, 11, 1), salary.SalaryMonth);
+
+        var after = await manager.GetFromJsonAsync<CommissionDto>($"/api/workers/{staff.Id}/commission");
+        Assert.Equal(500m, after!.Owed);
+        Assert.Equal(2_500m, Assert.Single(after.Payments).Amount);
+        // The oldest order (2,000) is settled first; 500 is left on the newer one.
+        Assert.Equal([500m, 0m], after.Orders.Select(o => o.Outstanding));
+
+        // Only the salary is a new expense; the commission was counted when it was earned.
+        var book = await manager.GetFromJsonAsync<CashBookDto>("/api/finance/cash-book");
+        Assert.Contains(book!.Movements, m => m.Account == "bank" && m.Out == 40_000m && m.Description.Contains("Salary"));
+        Assert.Contains(book.Movements, m => m.Account == "bank" && m.Out == 2_500m && m.Description.Contains("commission"));
     }
 
     [Fact]

@@ -326,7 +326,8 @@ export interface CommissionDto {
   earned: number;
   paid: number;
   owed: number;
-  orders: { saleOrderNumber: string; earnedOn: string; baseAmount: number; percent: number; amount: number }[];
+  /** Each order's commission; payments settle the oldest first, so `outstanding` is what is left on it. */
+  orders: { saleOrderNumber: string; earnedOn: string; baseAmount: number; percent: number; amount: number; outstanding: number }[];
   payments: { id: string; number: string; date: string; amount: number; method: PaymentMethod; note: string | null; paidBy: string; isReversed: boolean; reversedReason: string | null }[];
 }
 

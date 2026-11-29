@@ -36,7 +36,10 @@ public static class WorkerEndpoints
 
     public sealed record LoginDto(Guid Id, string UserName, string FullName, string Role, Guid? StaffId);
 
-    public sealed record CommissionRow(string SaleOrderNumber, DateOnly EarnedOn, decimal BaseAmount, decimal Percent, decimal Amount);
+    /// <summary>One order's commission; payments settle the oldest first, so <c>Outstanding</c> is what is left on it.</summary>
+    public sealed record CommissionRow(string SaleOrderNumber, DateOnly EarnedOn, decimal BaseAmount, decimal Percent, decimal Amount, decimal Outstanding = 0);
+    /// <summary>Salary and/or commission paid together. Either amount may be zero, not both.</summary>
+    public sealed record PayInput(DateOnly? Month, decimal Salary, decimal Commission, string? Method, string? Note);
     public sealed record CommissionPaymentDto(Guid Id, string Number, DateOnly Date, decimal Amount, string Method, string? Note, string PaidBy, bool IsReversed, string? ReversedReason);
     public sealed record CommissionDto(decimal Earned, decimal Paid, decimal Owed, CommissionRow[] Orders, CommissionPaymentDto[] Payments);
     public sealed record CommissionPaymentInput(decimal Amount, string? Method, string? Note);
@@ -95,6 +98,7 @@ public static class WorkerEndpoints
 
         group.MapGet("/{id:guid}/commission", CommissionAsync);
         group.MapPost("/{id:guid}/commission-payments", PayCommissionAsync);
+        group.MapPost("/{id:guid}/pay", PayAsync);
         group.MapPost("/commission-payments/{paymentId:guid}/reverse", ReverseCommissionPaymentAsync);
     }
 
@@ -261,14 +265,21 @@ public static class WorkerEndpoints
     private static async Task<IResult> CommissionAsync(Guid id, AppDbContext db)
     {
         if (!await db.Workers.AnyAsync(w => w.Id == id)) return Results.NotFound();
-        var earned = (await db.SalesCommissions.AsNoTracking().Where(c => c.WorkerId == id)
+        var oldestFirst = await db.SalesCommissions.AsNoTracking().Where(c => c.WorkerId == id)
             .Join(db.SaleOrders, c => c.SaleOrderId, o => o.Id, (c, o) => new { o.Number, c.EarnedOn, c.BaseAmount, c.Percent, c.Amount, c.CreatedAt })
-            .OrderByDescending(c => c.CreatedAt).ToListAsync())
-            .Select(c => new CommissionRow(c.Number, c.EarnedOn, c.BaseAmount, c.Percent, c.Amount)).ToList();
+            .OrderBy(c => c.CreatedAt).ToListAsync();
         var payments = await db.CommissionPayments.AsNoTracking().Where(p => p.WorkerId == id).OrderByDescending(p => p.CreatedAt).ToListAsync();
         var userIds = payments.Select(p => p.PaidById).Distinct().ToArray();
         var users = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName);
         var paid = payments.Where(p => p.ReversedAt is null).Sum(p => p.Amount);
+        // Payments settle the oldest orders first; what remains on each order is outstanding.
+        var toSettle = paid;
+        var earned = oldestFirst.Select(c =>
+        {
+            var settled = Math.Min(toSettle, c.Amount);
+            toSettle -= settled;
+            return new CommissionRow(c.Number, c.EarnedOn, c.BaseAmount, c.Percent, c.Amount, c.Amount - settled);
+        }).Reverse().ToList();
         var total = earned.Sum(e => e.Amount);
         return Results.Ok(new CommissionDto(total, paid, total - paid, earned.ToArray(),
             payments.Select(p => new CommissionPaymentDto(p.Id, p.Number, p.Date, p.Amount, Camel(p.Method), p.Note,
@@ -288,23 +299,58 @@ public static class WorkerEndpoints
         if (v.IsValid && input.Amount > (await OwedAsync(db)).GetValueOrDefault(id)) v.Add("amount", "moreThanOwed");
         if (!v.IsValid) return v.Problem();
 
+        var payment = await AddCommissionPaymentAsync(db, numbers, ledger, worker, input.Amount, method!.Value, input.Note, me.Id!.Value);
+        return await db.SaveOrConflictAsync() ?? Results.Created($"/api/workers/{id}/commission", new { payment.Id, payment.Number });
+    }
+
+    private static async Task<CommissionPayment> AddCommissionPaymentAsync(
+        AppDbContext db, NumberSequences numbers, Ledger ledger, Worker worker, decimal amount, PaymentMethod method, string? note, Guid by)
+    {
         var payment = new CommissionPayment
         {
             Id = Guid.CreateVersion7(),
             Number = await numbers.NextAsync(NumberSequences.CommissionPayment),
-            WorkerId = id,
+            WorkerId = worker.Id,
             Date = BusinessTime.Today,
-            Amount = input.Amount,
-            Method = method!.Value,
-            Note = Validator.Clean(input.Note),
-            PaidById = me.Id!.Value,
+            Amount = amount,
+            Method = method,
+            Note = Validator.Clean(note),
+            PaidById = by,
         };
         var entry = new Ledger.Entry(nameof(CommissionPayment), payment.Id, $"{payment.Number} commission paid to {worker.Name}")
-            .Debit(await ledger.IdOfAsync(Accounts.CommissionPayable), payment.Amount, workerId: id)
-            .Credit(await ledger.IdOfAsync(Ledger.KeyOf(payment.Method)), payment.Amount);
+            .Debit(await ledger.IdOfAsync(Accounts.CommissionPayable), payment.Amount, workerId: worker.Id)
+            .Credit(await ledger.IdOfAsync(Ledger.KeyOf(method)), payment.Amount);
         await ledger.PostAsync(entry);
         db.CommissionPayments.Add(payment);
-        return await db.SaveOrConflictAsync() ?? Results.Created($"/api/workers/{id}/commission", new { payment.Id, payment.Number });
+        return payment;
+    }
+
+    /// <summary>
+    /// Pays a staff member in one go: their salary for a month and/or commission owed, from cash or bank.
+    /// Each is recorded on its own (a salary expense, a commission payment), in one save.
+    /// </summary>
+    private static async Task<IResult> PayAsync(Guid id, PayInput input, AppDbContext db, NumberSequences numbers, Ledger ledger, ICurrentUser me)
+    {
+        var worker = await db.Workers.FindAsync(id);
+        if (worker is null) return Results.NotFound();
+        var v = new Validator().Optional("note", input.Note, 200);
+        if (input.Salary < 0) v.Add("salary", "invalidAmount");
+        else v.Money("salary", input.Salary);
+        if (input.Commission < 0) v.Add("commission", "invalidAmount");
+        else v.Money("commission", input.Commission);
+        if (input.Salary == 0 && input.Commission == 0) v.Add("salary", "nothingToPay");
+        if (input.Salary > 0 && input.Month is null) v.Add("month", "required");
+        var method = Enum.TryParse<PaymentMethod>(input.Method, ignoreCase: true, out var m) && !int.TryParse(input.Method, out _) && m != PaymentMethod.Card ? m : (PaymentMethod?)null;
+        if (method is null) v.Add("method", "required");
+        if (v.IsValid && input.Commission > (await OwedAsync(db)).GetValueOrDefault(id)) v.Add("commission", "moreThanOwed");
+        if (!v.IsValid) return v.Problem();
+
+        string? salaryNumber = null, commissionNumber = null;
+        if (input.Salary > 0)
+            salaryNumber = (await FinanceEndpoints.AddSalaryAsync(db, numbers, ledger, worker, input.Month!.Value, input.Salary, method!.Value, input.Note, me.Id!.Value)).Number;
+        if (input.Commission > 0)
+            commissionNumber = (await AddCommissionPaymentAsync(db, numbers, ledger, worker, input.Commission, method!.Value, input.Note, me.Id!.Value)).Number;
+        return await db.SaveOrConflictAsync() ?? Results.Ok(new { salaryNumber, commissionNumber });
     }
 
     private static async Task<IResult> ReverseCommissionPaymentAsync(Guid paymentId, ReasonInput input, AppDbContext db, Ledger ledger)

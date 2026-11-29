@@ -160,22 +160,36 @@ public static class FinanceEndpoints
         if (input.Month is null) v.Add("month", "required");
         if (!v.IsValid) return v.Problem();
 
-        var month = new DateOnly(input.Month!.Value.Year, input.Month.Value.Month, 1);
-        var note = Validator.Clean(input.Note);
+        var expense = await AddSalaryAsync(db, numbers, ledger, worker, input.Month!.Value, input.Amount, method!.Value, input.Note, me.Id!.Value);
+        return await db.SaveOrConflictAsync()
+            ?? Results.Created($"/api/finance/expenses/{expense.Id}", (await ExpenseDtosAsync(db, db.Expenses.Where(e => e.Id == expense.Id)))[0]);
+    }
+
+    /// <summary>A salary payment for a month (an expense under Salaries), added to the save in progress with its journal entry.</summary>
+    public static async Task<Expense> AddSalaryAsync(
+        AppDbContext db, NumberSequences numbers, Ledger ledger, Worker worker, DateOnly anyDayOfMonth, decimal amount, PaymentMethod method, string? note, Guid by)
+    {
+        var month = new DateOnly(anyDayOfMonth.Year, anyDayOfMonth.Month, 1);
+        var cleanNote = Validator.Clean(note);
         var expense = new Expense
         {
             Id = Guid.CreateVersion7(),
             Number = await numbers.NextAsync(NumberSequences.Expense),
             Date = BusinessTime.Today,
             AccountId = await ledger.IdOfAsync(Accounts.Salaries),
-            Description = $"Salary {month:MMMM yyyy}: {worker.Name}" + (note is null ? "" : $" ({note})"),
-            Amount = input.Amount,
-            Method = method!.Value,
-            EnteredById = me.Id!.Value,
+            Description = $"Salary {month:MMMM yyyy}: {worker.Name}" + (cleanNote is null ? "" : $" ({cleanNote})"),
+            Amount = amount,
+            Method = method,
+            EnteredById = by,
             WorkerId = worker.Id,
             SalaryMonth = month,
         };
-        return await SaveExpenseAsync(db, ledger, expense, expense.Description);
+        var entry = new Ledger.Entry(nameof(Expense), expense.Id, $"{expense.Number} {expense.Description}", expense.Date)
+            .Debit(expense.AccountId, expense.Amount, workerId: worker.Id)
+            .Credit(await ledger.IdOfAsync(Ledger.KeyOf(method)), expense.Amount);
+        await ledger.PostAsync(entry);
+        db.Expenses.Add(expense);
+        return expense;
     }
 
     private static async Task<IResult> ReverseExpenseAsync(Guid id, ReasonInput input, AppDbContext db, Ledger ledger)
