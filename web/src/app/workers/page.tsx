@@ -2,10 +2,11 @@
 
 import { Banknote, ListChecks, Pencil, Plus, RotateCcw } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { ReasonForm, SaveForm } from "@/components/InlineForm";
 import { PaymentMethodPicker } from "@/components/PaymentMethodPicker";
 import { ResponsiveTable } from "@/components/ResponsiveTable";
+import { SidePanel } from "@/components/SidePanel";
 import { SwitchActiveButton } from "@/components/SwitchActiveButton";
 import { Badge, Button, Card, LoadState, Money, PageHeader, PrototypeNote } from "@/components/ui";
 import { api, errorKey, useApiQuery } from "@/lib/api";
@@ -43,6 +44,7 @@ export default function WorkersPage() {
   // Admin: sign-ins with no staff record are listed above the staff, to be added or managed.
   const isAdmin = useCan("users.manage");
   const signIns = useApiQuery<UserDto[]>(isAdmin ? "/api/admin/users" : null);
+  const closePanel = useCallback(() => setEditing(null), []);
   const reloadAll = () => {
     reload();
     signIns.reload();
@@ -56,7 +58,7 @@ export default function WorkersPage() {
         title={t("title")}
         subtitle={t("subtitle")}
         actions={
-          editing === null && (
+          (editing === null || editing.mode === "pay") && (
             <span className="flex gap-2">
               <Button variant="secondary" onClick={() => setEditing({ mode: "roles" })}>
                 <ListChecks className="size-4" /> {t("roles")}
@@ -72,16 +74,18 @@ export default function WorkersPage() {
       {editing?.mode === "roles" && <JobRoles onClose={() => setEditing(null)} onChanged={reload} />}
 
       {editing?.mode === "pay" && (
-        <PayStaff
-          key={editing.worker.id}
-          worker={editing.worker}
-          onClose={() => setEditing(null)}
-          onPaid={() => {
-            setEditing(null);
-            reload();
-          }}
-          onChanged={reload}
-        />
+        <SidePanel label={ts("payFor", { name: editing.worker.name })} onClose={closePanel}>
+          <PayStaff
+            key={editing.worker.id}
+            worker={editing.worker}
+            onClose={closePanel}
+            onPaid={() => {
+              setEditing(null);
+              reload();
+            }}
+            onChanged={reload}
+          />
+        </SidePanel>
       )}
 
       {(editing?.mode === "add" || editing?.mode === "edit" || editing?.mode === "link") && (
@@ -97,7 +101,7 @@ export default function WorkersPage() {
         />
       )}
 
-      {isAdmin && editing === null && signIns.data && (
+      {isAdmin && (editing === null || editing.mode === "pay") && signIns.data && (
         <SignInsWithoutStaff users={signIns.data} onAddToStaff={(user) => setEditing({ mode: "link", user })} onChanged={signIns.reload} />
       )}
 
@@ -242,7 +246,7 @@ function PayStaff({ worker, onPaid, onClose, onChanged }: { worker: WorkerDto; o
   const inputClass = "min-h-11 w-full rounded-xl border border-black/10 bg-white px-3 text-sm";
 
   return (
-    <div className="mb-5 space-y-3">
+    <div className="space-y-3">
       {reverse && (
         <ReasonForm
           title={t("reverseTitle", { number: reverse.number })}

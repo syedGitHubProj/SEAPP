@@ -720,10 +720,16 @@ test.describe("as manager, money", () => {
     const created = await page.request.post("/api/workers", { data: { name: worker, phone: randomPhone(), role: "Driver", monthlySalary: 32000 } });
     expect(created.ok()).toBeTruthy();
     await page.goto("/workers");
+    // Pay opens in a panel at the side, over the list; Esc closes it.
+    const panel = page.getByRole("dialog", { name: `Pay ${worker}` });
     await page.getByRole("button", { name: `Pay ${worker}` }).filter({ visible: true }).click();
-    const pay = page.getByRole("region", { name: `Pay ${worker}` });
+    await expect(panel).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
+    await page.getByRole("button", { name: `Pay ${worker}` }).filter({ visible: true }).click();
+    const pay = panel.getByRole("region", { name: `Pay ${worker}` });
     await expect(pay.getByLabel(/^Salary to pay/)).toHaveValue("32000"); // their monthly salary, filled in
-    await expect(page.getByText("Nothing paid yet.")).toBeVisible();
+    await expect(panel.getByText("Nothing paid yet.")).toBeVisible();
     await pay.getByRole("button", { name: "Pay 32,000" }).click();
     await expect(pay).toHaveCount(0); // saved and closed
     await page.getByRole("button", { name: `Pay ${worker}` }).filter({ visible: true }).click();
