@@ -898,7 +898,7 @@ test.describe("as manager, fixed commission", () => {
     const name = unique("Fixed Rate");
     await page.goto("/workers");
     await page.getByRole("button", { name: "Add staff member" }).click();
-    const form = page.getByRole("region", { name: "New staff member" });
+    const form = page.getByRole("dialog", { name: "New staff member" }).getByRole("region", { name: "New staff member" });
     await form.getByLabel(/^Name/).fill(name);
     await form.getByLabel(/^Phone/).fill(randomPhone());
     await expect(form.getByLabel(/^Commission type/)).toHaveValue("none");
@@ -916,6 +916,19 @@ test.describe("as manager, fixed commission", () => {
     const staff = (await (await page.request.get("/api/workers")).json()).find((w: { name: string }) => w.name === name);
     expect(staff.commissionFixed).toBe(1000);
     expect(staff.commissionPercent).toBeNull();
+
+    // Editing opens in the side panel over the list, filled in; Esc closes it unsaved.
+    const panel = page.getByRole("dialog", { name: "Edit staff member" });
+    await page.getByRole("button", { name: `Edit ${name}` }).filter({ visible: true }).click();
+    await expect(panel.getByLabel(/^Commission per Sale Order/)).toHaveValue("1000");
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
+    await page.getByRole("button", { name: `Edit ${name}` }).filter({ visible: true }).click();
+    await panel.getByLabel(/^Commission per Sale Order/).fill("1500");
+    await panel.getByRole("button", { name: "Save" }).click();
+    await expect(panel).toHaveCount(0);
+    const edited = (await (await page.request.get("/api/workers")).json()).find((w: { name: string }) => w.name === name);
+    expect(edited.commissionFixed).toBe(1500);
   });
 });
 

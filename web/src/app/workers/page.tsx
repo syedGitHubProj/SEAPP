@@ -58,7 +58,7 @@ export default function WorkersPage() {
         title={t("title")}
         subtitle={t("subtitle")}
         actions={
-          (editing === null || editing.mode === "pay") && (
+          editing?.mode !== "roles" && (
             <span className="flex gap-2">
               <Button variant="secondary" onClick={() => setEditing({ mode: "roles" })}>
                 <ListChecks className="size-4" /> {t("roles")}
@@ -89,19 +89,21 @@ export default function WorkersPage() {
       )}
 
       {(editing?.mode === "add" || editing?.mode === "edit" || editing?.mode === "link") && (
-        <StaffForm
-          key={editing.mode === "edit" ? editing.worker.id : editing.mode === "link" ? `link-${editing.user.id}` : "add"}
-          worker={editing.mode === "edit" ? editing.worker : null}
-          link={editing.mode === "link" ? editing.user : undefined}
-          onDone={() => {
-            setEditing(null);
-            reloadAll();
-          }}
-          onCancel={() => setEditing(null)}
-        />
+        <SidePanel label={editing.mode === "edit" ? t("editTitle") : t("addTitle")} onClose={closePanel}>
+          <StaffForm
+            key={editing.mode === "edit" ? editing.worker.id : editing.mode === "link" ? `link-${editing.user.id}` : "add"}
+            worker={editing.mode === "edit" ? editing.worker : null}
+            link={editing.mode === "link" ? editing.user : undefined}
+            onDone={() => {
+              setEditing(null);
+              reloadAll();
+            }}
+            onCancel={closePanel}
+          />
+        </SidePanel>
       )}
 
-      {isAdmin && (editing === null || editing.mode === "pay") && signIns.data && (
+      {isAdmin && editing?.mode !== "roles" && signIns.data && (
         <SignInsWithoutStaff users={signIns.data} onAddToStaff={(user) => setEditing({ mode: "link", user })} onChanged={signIns.reload} />
       )}
 

@@ -111,7 +111,7 @@ export function StaffForm({ worker, link, onDone, onCancel }: { worker: WorkerDt
   );
 
   return (
-    <Card role="region" aria-label={worker ? t("editTitle") : t("addTitle")} className="mb-5 p-4">
+    <Card role="region" aria-label={worker ? t("editTitle") : t("addTitle")} className="p-4">
       <h2 className="mb-3 font-semibold text-brand-900">{worker ? t("editTitle") : t("addTitle")}</h2>
       <div className="grid gap-3 sm:grid-cols-2">
         {field(t("name"), "name", <input className={inputClass} autoComplete="off" value={v.name} onChange={set("name")} />, true)}

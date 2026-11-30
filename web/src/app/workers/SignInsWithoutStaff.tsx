@@ -62,7 +62,7 @@ export function SignInsWithoutStaff({ users, onAddToStaff, onChanged }: { users:
                 </span>
               </span>
               <span className="inline-flex flex-wrap gap-1">
-                <Button variant="secondary" className="min-h-9 px-3" onClick={() => onAddToStaff(u)} aria-label={`${t("addToStaff")}: ${u.fullName}`}>
+                <Button variant="secondary" className="min-h-9 px-3" onClick={() => { setMessage(null); setResetting(null); onAddToStaff(u); }} aria-label={`${t("addToStaff")}: ${u.fullName}`}>
                   <UserPlus className="size-4" /> {t("addToStaff")}
                 </Button>
                 <Button variant="ghost" className="min-h-9 px-2" onClick={() => setResetting(u)} aria-label={`${t("resetPassword")}: ${u.fullName}`}>
