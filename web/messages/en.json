@@ -25,7 +25,6 @@
     "expenses": "Expenses",
     "cashBook": "Cash book",
     "reports": "Reports",
-    "users": "Users & roles",
     "more": "More",
     "factories": "Factories",
     "newSaleShort": "New Sale",
@@ -188,10 +187,10 @@
       "margins": "This month's margins",
       "grossMargin": "Gross margin",
       "operatingMargin": "Operating margin",
-      "activeUsers": "{count} active staff accounts",
+      "activeUsers": "{count} people can sign in",
       "recentActivity": "Recent activity",
       "allOrders": "All Sale Orders",
-      "manageUsers": "Manage users"
+      "manageUsers": "Manage staff"
     },
     "commissionOwed": "Commission owed to salesmen"
   },
@@ -485,32 +484,6 @@
     "reopenTitle": "Reopen this day",
     "reopenHint": "The cash difference entry is undone, and money can be recorded again. Close the day again after."
   },
-  "users": {
-    "title": "Users & roles",
-    "subtitle": "Staff sign in with the username (or phone number) and password you set here.",
-    "add": "Add staff member",
-    "addTitle": "New staff member",
-    "name": "Full name",
-    "username": "Username or phone number",
-    "role": "Role",
-    "status": "Status",
-    "active": "Active",
-    "inactive": "Switched off",
-    "password": "First password",
-    "passwordHint": "At least 8 characters. Tell the person in person, not by message.",
-    "switchOff": "Switch off",
-    "switchOn": "Switch on",
-    "changeRole": "Change role",
-    "resetPassword": "Reset password",
-    "newPassword": "New password",
-    "you": "You",
-    "switchOffConfirm": "Switch off {name}? They will be signed out within a minute and can't sign in until switched on again.",
-    "passwordReset": "Password changed. Tell {name} the new password in person.",
-    "edit": "Edit",
-    "editTitle": "Edit",
-    "usernameHint": "What they type to sign in: a name or their phone number.",
-    "updated": "Saved {name}."
-  },
   "orderDetail": {
     "notFound": "Sale Order {number} was not found.",
     "backToOrders": "Back to Sale Orders",
@@ -602,7 +575,8 @@
     "create": "Create factory order",
     "send": "Send for approval",
     "alreadyOrdered": "All items on Sale Order {number} are already on factory orders. Choose another Sale Order.",
-    "itemsTaken": "An item was put on another factory order meanwhile. Reload and try again."
+    "itemsTaken": "An item was put on another factory order meanwhile. Reload and try again.",
+    "afterPromised": "This is after the delivery date promised to the customer, {date}. You can still go ahead if a delay can't be avoided."
   },
   "factories": {
     "title": "Factories",
@@ -1027,7 +1001,7 @@
     "roles": "Roles",
     "withApp": "can use the app",
     "noLoginForRole": "This role has no app login. Only Salesman, Manager and Admin can sign in.",
-    "userNameNewHint": "What they type to sign in: a name or their phone number. If they already have a login (made under Users & Roles), type that username: it is attached and gets this password.",
+    "userNameNewHint": "What they type to sign in: a name or their phone number.",
     "commissionType": "Commission type",
     "commissionNone": "No commission",
     "commissionPercentOpt": "% of the Sale Order amount",
@@ -1036,7 +1010,8 @@
     "commissionPercentHint": "e.g. 2 means 2% of each completed Sale Order's total.",
     "commissionFixed": "Commission per Sale Order",
     "commissionFixedHint": "e.g. 1000: two completed Sale Orders earn 2000.",
-    "perOrder": "per order"
+    "perOrder": "per order",
+    "linkedLogin": "Signs in as {userName}. Their role and name on this record are used for the login too."
   },
   "salary": {
     "pay": "Pay salary",
@@ -1203,5 +1178,16 @@
     "factoryOrderTitle": "Factory order {number}",
     "backToOrder": "Back to the Sale Order",
     "backToFactoryOrder": "Back to the factory order"
+  },
+  "signIns": {
+    "title": "Sign-ins with no staff record",
+    "hint": "These people can sign in but aren't on the Staff list (for example the first Admin). Add them to Staff to manage their role, salary and commission here; until then you can reset their password or switch them off.",
+    "addToStaff": "Add to staff",
+    "resetPassword": "Reset password",
+    "newPassword": "New password",
+    "passwordHint": "At least 8 characters. Tell the person in person, not by message.",
+    "passwordReset": "Password changed. Tell {name} the new password in person.",
+    "switchOffConfirm": "Switch off {name}? They will be signed out within a minute and can't sign in until switched on again.",
+    "you": "You"
   }
 }

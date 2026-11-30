@@ -27,7 +27,9 @@ public static class PurchaseOrderEndpoints
         Guid Id, string Number, string SaleOrderNumber, string CustomerName, Guid FactoryId, string FactoryName,
         string CreatedBy, Guid CreatedById, DateOnly OrderDate, DateOnly ExpectedDate, string? Note, string Status, bool IsLate,
         string? RejectReason, string? CancelReason, string? ApprovedBy, decimal? TotalCost, decimal SellingTotal,
-        string Items, uint Version, PoLineDto[] Lines);
+        string Items, uint Version, PoLineDto[] Lines,
+        /// <summary>The delivery date promised to the customer on the Sale Order (a warning shows if the factory date is later).</summary>
+        DateOnly? PromisedDelivery = null);
 
     public sealed record PoLineInput(Guid SaleOrderLineId, decimal? UnitCost);
     public sealed record PurchaseOrderInput(string? SaleOrderNumber, Guid FactoryId, DateOnly? ExpectedDate, string? Note, PoLineInput[]? Lines);
@@ -110,7 +112,7 @@ public static class PurchaseOrderEndpoints
     {
         var orderIds = pos.Select(p => p.SaleOrderId).Distinct().ToArray();
         var orders = await db.SaleOrders.AsNoTracking().Where(o => orderIds.Contains(o.Id))
-            .Select(o => new { o.Id, o.Number, o.CustomerId }).ToDictionaryAsync(o => o.Id);
+            .Select(o => new { o.Id, o.Number, o.CustomerId, o.DeliveryDate }).ToDictionaryAsync(o => o.Id);
         var customerIds = orders.Values.Select(o => o.CustomerId).Distinct().ToArray();
         var customers = await db.Customers.AsNoTracking().Where(c => customerIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.Name);
         var lineIds = pos.SelectMany(p => p.Lines).Select(l => l.SaleOrderLineId).Distinct().ToArray();
@@ -141,7 +143,7 @@ public static class PurchaseOrderEndpoints
                 lines.Select(x => new PoLineDto(x.l.Id, x.so.Id, x.so.LineNo, x.so.DesignCode, x.so.DesignName, x.so.ItemName,
                     x.so.MaterialName, x.so.ColorName, x.l.Quantity, x.so.AgreedUnitPrice,
                     costs ? x.l.UnitCost : null, costs && x.l.UnitCost is { } c ? c * x.l.Quantity : null,
-                    receipts.GetValueOrDefault(x.l.Id))).ToArray());
+                    receipts.GetValueOrDefault(x.l.Id))).ToArray(), order.DeliveryDate);
         }).ToList();
     }
 

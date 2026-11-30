@@ -9,15 +9,17 @@ import { ResponsiveTable } from "@/components/ResponsiveTable";
 import { SwitchActiveButton } from "@/components/SwitchActiveButton";
 import { Badge, Button, Card, LoadState, Money, PageHeader, PrototypeNote } from "@/components/ui";
 import { api, errorKey, useApiQuery } from "@/lib/api";
-import type { CommissionDto, ExpenseDto, PaymentMethod, WorkerDto } from "@/lib/api-types";
+import type { CommissionDto, ExpenseDto, PaymentMethod, UserDto, WorkerDto } from "@/lib/api-types";
 import { parseAmount } from "@/lib/catalog";
 import { businessToday } from "@/lib/dates";
 import { useCan } from "@/lib/session";
 import { JobRoles } from "./JobRoles";
+import { SignInsWithoutStaff } from "./SignInsWithoutStaff";
 import { StaffForm } from "./StaffForm";
 
 type Editing =
   | { mode: "add" }
+  | { mode: "link"; user: UserDto }
   | { mode: "edit"; worker: WorkerDto }
   | { mode: "pay"; worker: WorkerDto }
   | { mode: "roles" }
@@ -38,6 +40,13 @@ export default function WorkersPage() {
   const [editing, setEditing] = useState<Editing>(null);
   const [problem, setProblem] = useState<unknown>(null);
   const { data, error, loading, reload } = useApiQuery<WorkerDto[]>(canEdit ? `/api/workers${showInactive ? "?includeInactive=true" : ""}` : null);
+  // Admin: sign-ins with no staff record are listed above the staff, to be added or managed.
+  const isAdmin = useCan("users.manage");
+  const signIns = useApiQuery<UserDto[]>(isAdmin ? "/api/admin/users" : null);
+  const reloadAll = () => {
+    reload();
+    signIns.reload();
+  };
 
   if (!canEdit) return <Card className="p-6 text-center text-sm text-zinc-600">{te("notAllowed")}</Card>;
 
@@ -75,16 +84,21 @@ export default function WorkersPage() {
         />
       )}
 
-      {(editing?.mode === "add" || editing?.mode === "edit") && (
+      {(editing?.mode === "add" || editing?.mode === "edit" || editing?.mode === "link") && (
         <StaffForm
-          key={editing.mode === "edit" ? editing.worker.id : "add"}
+          key={editing.mode === "edit" ? editing.worker.id : editing.mode === "link" ? `link-${editing.user.id}` : "add"}
           worker={editing.mode === "edit" ? editing.worker : null}
+          link={editing.mode === "link" ? editing.user : undefined}
           onDone={() => {
             setEditing(null);
-            reload();
+            reloadAll();
           }}
           onCancel={() => setEditing(null)}
         />
+      )}
+
+      {isAdmin && editing === null && signIns.data && (
+        <SignInsWithoutStaff users={signIns.data} onAddToStaff={(user) => setEditing({ mode: "link", user })} onChanged={signIns.reload} />
       )}
 
       <label className="mb-3 flex min-h-10 items-center gap-2 text-sm">
@@ -180,7 +194,7 @@ export default function WorkersPage() {
                       setProblem(null);
                       try {
                         await api(`/api/workers/${w.id}`, { method: "PUT", json: { ...w, isActive } });
-                        reload();
+                        reloadAll();
                       } catch (e) {
                         setProblem(e);
                       }

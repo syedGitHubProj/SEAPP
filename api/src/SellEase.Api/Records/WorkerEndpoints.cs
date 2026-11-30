@@ -94,7 +94,7 @@ public static class WorkerEndpoints
             return await ToDtosAsync(db, await query.OrderBy(w => w.Name).ToListAsync());
         });
 
-        // App logins a staff record can be linked to (Managers can't open Users & Roles).
+        // App logins a staff record can be linked to.
         group.MapGet("/logins", async (AppDbContext db) =>
         {
             var roleOf = await (from ur in db.UserRoles join r in db.Roles on ur.RoleId equals r.Id select new { ur.UserId, r.Name })
@@ -207,7 +207,7 @@ public static class WorkerEndpoints
             if (!await db.Users.AnyAsync(u => u.Id == linkTo)) v.Add("userId", "required");
             else if (await db.Workers.AnyAsync(w => w.UserId == linkTo && w.Id != id)) v.Add("userId", "alreadyLinked");
         }
-        // Your own login stays as it is here (role and access): change those in Users & Roles with another Admin.
+        // Your own login stays as it is here (role and access): another Admin changes those on your staff record.
         var touchesSelf = (current is not null && current == me.Id) || linkTo == me.Id;
         if (touchesSelf && (input.AppLogin == false || !input.IsActive || (worker is not null && worker.Role != role)))
             v.Add("appLogin", "cannotChangeSelf");
@@ -248,7 +248,7 @@ public static class WorkerEndpoints
             }
             else if (createNew)
             {
-                // A login made earlier (e.g. under Users & Roles) that isn't on the Staff list is attached,
+                // A login made earlier (e.g. the first Admin) that isn't on the Staff list is attached,
                 // with the password typed here. One already on the list can't be used twice.
                 var normalized = UserNames.Normalize(input.UserName!);
                 user = await userManager.FindByNameAsync(normalized);

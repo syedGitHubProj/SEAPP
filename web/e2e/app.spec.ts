@@ -186,6 +186,12 @@ test.describe("as manager, a Sale Order", () => {
     await expect(page.getByRole("button", { name: "Create factory order" })).toBeDisabled();
     await expected.fill(inDays(25));
     await expect(expected).not.toHaveAttribute("aria-invalid");
+    // The customer was promised delivery in 30 days: a later factory date warns but is still allowed.
+    await expected.fill(inDays(40));
+    await expect(page.getByText(/This is after the delivery date promised to the customer/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Create factory order" })).toBeEnabled();
+    await expected.fill(inDays(25));
+    await expect(page.getByText(/This is after the delivery date promised to the customer/)).toHaveCount(0);
     await page.getByRole("button", { name: "Create factory order" }).click();
     await expect(page.getByRole("heading", { name: /^Factory order PO-\d{6}$/ })).toBeVisible();
 
@@ -563,7 +569,7 @@ test.describe("as manager", () => {
   });
 
   test("can't open staff accounts, settings or the audit log", async ({ page }) => {
-    for (const path of ["/admin/users", "/admin/settings", "/admin/audit"]) {
+    for (const path of ["/admin/settings", "/admin/audit"]) {
       await page.goto(path);
       await expect(page.getByText("Your role isn't allowed to do this.")).toBeVisible();
     }
@@ -969,30 +975,45 @@ test.describe("as admin", () => {
     await expect(entry).toContainText(staff.admin.userName);
   });
 
-  test("edits a staff account's name", async ({ page }) => {
-    const userName = `edit${Date.now().toString(36)}`;
-    const made = await page.request.post("/api/admin/users", { data: { userName, fullName: unique("Before"), role: "Salesman", password: devPassword() } });
+  test("a sign-in with no staff record is listed on the Staff page, has its password reset, and is added to staff", async ({ page }) => {
+    const userName = `loose${Date.now().toString(36)}`;
+    const made = await page.request.post("/api/admin/users", { data: { userName, fullName: unique("Loose"), role: "Salesman", password: devPassword() } });
     const user = await made.json();
-    await page.goto("/admin/users");
-    await page.getByRole("button", { name: `Edit: ${user.fullName}` }).filter({ visible: true }).click();
-    const after = unique("After");
-    await page.getByLabel(/^Full name|^Name/).fill(after);
-    await page.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByText(`Saved ${after}.`)).toBeVisible();
-    await expect(page.getByText(after).filter({ visible: true }).first()).toBeVisible();
+    await page.goto("/workers");
+    const section = page.getByRole("region", { name: "Sign-ins with no staff record" });
+    await expect(section.getByText(user.fullName)).toBeVisible();
+    await expect(section.getByText(staff.admin.fullName)).toBeVisible(); // the first Admin has no staff record either
+
+    await section.getByRole("button", { name: `Reset password: ${user.fullName}` }).click();
+    await section.getByLabel(/^New password/).fill(`pw-${Date.now().toString(36)}`);
+    await section.getByRole("button", { name: "Save" }).click();
+    await expect(section.getByText(`Password changed. Tell ${user.fullName} the new password in person.`)).toBeVisible();
+
+    await section.getByRole("button", { name: `Add to staff: ${user.fullName}` }).click();
+    const form = page.getByRole("region", { name: "New staff member" });
+    await expect(form.getByLabel(/^Name/)).toHaveValue(user.fullName);
+    await expect(form.getByText(`Signs in as ${userName}.`, { exact: false })).toBeVisible();
+    await form.getByLabel(/^Phone/).fill(randomPhone());
+    await form.getByRole("button", { name: "Save" }).click();
+    await expect(form).toHaveCount(0);
+    await expect(page.getByText(userName).filter({ visible: true })).toBeVisible(); // now on the staff list, with their login
+    await expect(page.getByRole("region", { name: "Sign-ins with no staff record" }).getByText(user.fullName)).toHaveCount(0);
+    expect((await (await page.request.get("/api/admin/users")).json()).find((u: { id: string }) => u.id === user.id).staffId).not.toBeNull();
   });
 
   test("creates a staff account that can then sign in", async ({ page, browser }) => {
     const fullName = unique("New Salesman");
     const userName = `staff${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
     const password = `pw-${Date.now().toString(36)}`;
-    await page.goto("/admin/users");
-    await expect(page.getByText(staff.admin.fullName).filter({ visible: true }).first()).toBeVisible();
+    await page.goto("/workers");
     await page.getByRole("button", { name: "Add staff member" }).click();
-    await page.getByLabel(/^Full name/).fill(fullName);
-    await page.getByLabel(/^Username or phone number/).fill(userName);
-    await page.getByLabel(/^First password/).fill(password);
-    await page.getByRole("button", { name: "Save" }).click();
+    const form = page.getByRole("region", { name: "New staff member" });
+    await form.getByLabel(/^Name/).fill(fullName);
+    await form.getByLabel(/^Phone/).fill(randomPhone());
+    await form.getByRole("radio", { name: "Yes" }).click();
+    await form.getByLabel(/^Username/).fill(userName);
+    await form.getByLabel(/^Password/).fill(password);
+    await form.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText(fullName).filter({ visible: true })).toBeVisible();
 
     const fresh = await browser.newContext({ storageState: { cookies: [], origins: [] } });
@@ -1015,7 +1036,6 @@ const listPages = [
   ["/expenses", "Expenses"],
   ["/finance/cash-book", "Cash book"],
   ["/reports", "Reports"],
-  ["/admin/users", "Users & roles"],
   ["/admin/settings", "Settings"],
   ["/admin/audit", "Audit log"],
   ["/catalog/categories", "Catalogue categories"],

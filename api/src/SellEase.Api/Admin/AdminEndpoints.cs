@@ -10,7 +10,8 @@ namespace SellEase.Api.Admin;
 
 public static partial class AdminEndpoints
 {
-    public sealed record UserDto(Guid Id, string UserName, string FullName, string Role, bool IsActive);
+    /// <summary>A sign-in. <c>StaffId</c> is the Staff record it belongs to; null for a login with no staff record.</summary>
+    public sealed record UserDto(Guid Id, string UserName, string FullName, string Role, bool IsActive, Guid? StaffId = null);
     public sealed record CreateUserRequest(string UserName, string FullName, string Role, string Password);
     public sealed record UpdateUserRequest(string? UserName, string? FullName);
     public sealed record SetActiveRequest(bool IsActive);
@@ -200,7 +201,9 @@ public static partial class AdminEndpoints
                                 join r in db.Roles on ur.RoleId equals r.Id
                                 select new { ur.UserId, r.Name }).ToDictionaryAsync(x => x.UserId, x => x.Name!);
             var list = await db.Users.OrderBy(u => u.FullName).ToListAsync();
-            return list.Select(u => new UserDto(u.Id, u.UserName!, u.FullName, roleOf.GetValueOrDefault(u.Id, ""), u.IsActive));
+            var staffOf = await db.Workers.Where(w => w.UserId != null).ToDictionaryAsync(w => w.UserId!.Value, w => w.Id);
+            return list.Select(u => new UserDto(u.Id, u.UserName!, u.FullName, roleOf.GetValueOrDefault(u.Id, ""), u.IsActive,
+                staffOf.TryGetValue(u.Id, out var staffId) ? staffId : null));
         });
 
         users.MapPost("/", async (CreateUserRequest req, AppDbContext db, UserManager<AppUser> userManager, AuditLog audit) =>

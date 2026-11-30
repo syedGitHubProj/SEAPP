@@ -3,13 +3,14 @@
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 import { badInputClass as badClass, FutureDateInput, isPastDate } from "@/components/DateInput";
 import { Button, Card, Money, PageHeader } from "@/components/ui";
 import { api, ApiError, errorKey, useApiQuery } from "@/lib/api";
 import type { FactoryDto, PurchaseOrderDto, SaleOrderDto, SaleOrderSummaryDto } from "@/lib/api-types";
 import { parseAmount } from "@/lib/catalog";
+import { isAfterPromised } from "@/lib/dates";
 import { useCan } from "@/lib/session";
 
 const inputClass = "min-h-11 w-full rounded-xl border border-black/10 bg-white px-3 text-sm";
@@ -21,6 +22,7 @@ export function NewPurchaseOrder() {
   const t = useTranslations("newPo");
   const te = useTranslations("errors");
   const router = useRouter();
+  const format = useFormatter();
   const params = useSearchParams();
   // A Manager enters the factory cost now; a Salesman's factory order goes to a Manager for the cost.
   const manages = useCan("operations.manage");
@@ -55,6 +57,11 @@ export function NewPurchaseOrder() {
   const messageOf = (code: string | undefined) => (code ? (te.has(code) ? te(code) : te("checkFields")) : null);
   const factoryError = messageOf(serverFields.factoryId?.[0]);
   const dateError = messageOf(serverFields.expectedDate?.[0]);
+  // Allowed, but the Manager is told the customer was promised an earlier date.
+  const lateWarning =
+    current && isAfterPromised(expected, current.deliveryDate)
+      ? t("afterPromised", { date: format.dateTime(new Date(`${current.deliveryDate}T00:00:00`), { dateStyle: "medium" }) })
+      : null;
   const lineError = (id: string) => {
     const i = chosen.findIndex((l) => l.id === id);
     const code = i < 0 ? undefined : serverFields[`lines[${i}]`]?.[0];
@@ -194,6 +201,7 @@ export function NewPurchaseOrder() {
             <FutureDateInput
               value={expected}
               error={dateError}
+              warning={lateWarning}
               onChange={(value) => {
                 setExpected(value);
                 setProblem(null);

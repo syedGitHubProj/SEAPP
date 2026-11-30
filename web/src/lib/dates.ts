@@ -24,3 +24,8 @@ export function periodRange(kind: PeriodKind, today: string = businessToday()): 
 export function isPastDate(value: string, keep?: string | null, today: string = businessToday()): boolean {
   return value !== "" && value !== keep && value < today;
 }
+
+/** True when a factory date (YYYY-MM-DD) is after the delivery date promised to the customer. */
+export function isAfterPromised(factoryDate: string, promised: string | null | undefined): boolean {
+  return factoryDate !== "" && !!promised && factoryDate > promised;
+}

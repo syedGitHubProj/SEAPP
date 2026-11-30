@@ -18,6 +18,7 @@ export function FutureDateInput({
   onChange,
   keep,
   error,
+  warning,
   className = okClass,
 }: {
   value: string;
@@ -25,6 +26,8 @@ export function FutureDateInput({
   /** The date already saved, which may stay even if it has passed. */
   keep?: string | null;
   error?: string | null;
+  /** A caution that doesn't stop saving (e.g. later than the date promised to the customer), shown in amber. */
+  warning?: string | null;
   className?: string;
 }) {
   const te = useTranslations("errors");
@@ -39,7 +42,15 @@ export function FutureDateInput({
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />
-      {message && <span className="mt-1 block text-xs font-medium text-red-700">{message}</span>}
+      {message ? (
+        <span className="mt-1 block text-xs font-medium text-red-700">{message}</span>
+      ) : (
+        warning && (
+          <span role="status" className="mt-1 block rounded-lg bg-amber-50 px-2 py-1 text-xs font-medium text-amber-900">
+            {warning}
+          </span>
+        )
+      )}
     </>
   );
 }

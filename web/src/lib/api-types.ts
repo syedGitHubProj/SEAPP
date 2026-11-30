@@ -112,6 +112,8 @@ export interface UserDto {
   fullName: string;
   role: ApiRole;
   isActive: boolean;
+  /** The Staff record this sign-in belongs to; null when it has none (e.g. the first Admin). */
+  staffId: string | null;
 }
 
 export interface SettingsDto {
@@ -287,6 +289,8 @@ export interface PurchaseOrderDto {
   items: string;
   version: number;
   lines: PoLineDto[];
+  /** The delivery date promised to the customer on the Sale Order. */
+  promisedDelivery: string | null;
 }
 
 /** Someone who goes on deliveries. Workers don't sign in. */

@@ -9,7 +9,7 @@ public sealed record LoginDto(Guid Id, string UserName, string FullName, string 
 public sealed record CommissionRow(string SaleOrderNumber, DateOnly EarnedOn, decimal BaseAmount, decimal Percent, decimal Amount, decimal Outstanding, bool IsFixed = false);
 public sealed record CommissionPaymentDto(Guid Id, string Number, DateOnly Date, decimal Amount, string Method, string? Note, string PaidBy, bool IsReversed, string? ReversedReason);
 public sealed record CommissionDto(decimal Earned, decimal Paid, decimal Owed, CommissionRow[] Orders, CommissionPaymentDto[] Payments);
-public sealed record UserDto(Guid Id, string UserName, string FullName, string Role, bool IsActive);
+public sealed record UserDto(Guid Id, string UserName, string FullName, string Role, bool IsActive, Guid? StaffId = null);
 
 [Collection(ApiCollection.Name)]
 public class StaffCommissionTests(ApiFixture api)
@@ -370,6 +370,23 @@ public class StaffCommissionTests(ApiFixture api)
             StaffBody(staff, new { commissionPercent = (decimal?)null, commissionFixed = 1_500m })));
         Assert.Equal(1_500m, changed.CommissionFixed);
         Assert.Null(changed.CommissionPercent);
+    }
+
+    [Fact]
+    public async Task Sign_ins_show_which_have_a_staff_record_and_one_without_is_added_to_staff()
+    {
+        var admin = await api.SignInAsync(ApiFixture.AdminUser);
+        var userName = ApiFixture.UniqueName("loose");
+        var user = await api.CreateUserAsync(userName, Roles.Salesman);
+        var listed = (await admin.GetFromJsonAsync<List<UserDto>>("/api/admin/users"))!.Single(u => u.Id == user.Id);
+        Assert.Null(listed.StaffId);
+
+        // "Add to staff": a new staff record takes over the login as it is, with no new password.
+        var staff = await OperationsTests.ReadAsync<WorkerDto>(await admin.PostAsJsonAsync("/api/workers",
+            new { name = "Loose Salesman", phone = "0300-1112228", role = "Salesman", appLogin = true, userId = user.Id }), HttpStatusCode.Created);
+        Assert.Equal(user.Id, staff.UserId);
+        Assert.Equal(staff.Id, (await admin.GetFromJsonAsync<List<UserDto>>("/api/admin/users"))!.Single(u => u.Id == user.Id).StaffId);
+        await api.SignInAsync(userName); // the password is unchanged
     }
 
     [Fact]

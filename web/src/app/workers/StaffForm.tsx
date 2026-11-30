@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { useState, type ReactNode } from "react";
 import { Button, Card } from "@/components/ui";
 import { api, ApiError, errorKey, useApiQuery } from "@/lib/api";
-import type { StaffRoleDto, WorkerDto } from "@/lib/api-types";
+import type { StaffRoleDto, UserDto, WorkerDto } from "@/lib/api-types";
 import { parseAmount } from "@/lib/catalog";
 import { useCan } from "@/lib/session";
 
@@ -15,9 +15,10 @@ const inputClass = "min-h-11 w-full rounded-xl border border-black/10 bg-white p
 
 /**
  * Adds or edits a staff member: details, role, salary, commission (a % or a fixed amount per order), and (Admin only) their app login:
- * No, or Yes with a username and password (or one of the existing logins).
+ * No, or Yes with a username and password. <c>link</c> adds an existing sign-in that has no staff record:
+ * the new record takes over that login as it is.
  */
-export function StaffForm({ worker, onDone, onCancel }: { worker: WorkerDto | null; onDone: () => void; onCancel: () => void }) {
+export function StaffForm({ worker, link, onDone, onCancel }: { worker: WorkerDto | null; link?: UserDto; onDone: () => void; onCancel: () => void }) {
   const t = useTranslations("workers");
   const tr = useTranslations("roles");
   const tc = useTranslations("common");
@@ -27,10 +28,10 @@ export function StaffForm({ worker, onDone, onCancel }: { worker: WorkerDto | nu
   const jobRoles = (useApiQuery<StaffRoleDto[]>("/api/workers/roles").data ?? []).map((r) => r.name);
 
   const [v, setV] = useState({
-    name: worker?.name ?? "",
+    name: worker?.name ?? link?.fullName ?? "",
     phone: worker?.phone ?? "",
     address: worker?.address ?? "",
-    role: worker?.role ?? "Salesman",
+    role: worker?.role ?? link?.role ?? "Salesman",
     monthlySalary: worker?.monthlySalary === null || worker === null ? "" : String(worker.monthlySalary),
     joinedOn: worker?.joinedOn ?? "",
     // One commission value: a % of the order total, or a fixed amount per order.
@@ -39,9 +40,9 @@ export function StaffForm({ worker, onDone, onCancel }: { worker: WorkerDto | nu
   const [commissionType, setCommissionType] = useState<"none" | "percent" | "fixed">(
     worker?.commissionFixed != null ? "fixed" : worker?.commissionPercent != null ? "percent" : "none",
   );
-  const hasLogin = worker?.userId != null;
+  const hasLogin = worker?.userId != null || link !== undefined;
   const [appLogin, setAppLogin] = useState(hasLogin);
-  const [userName, setUserName] = useState(worker?.userName ?? "");
+  const [userName, setUserName] = useState(worker?.userName ?? link?.userName ?? "");
   const [password, setPassword] = useState("");
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<unknown>(null);
@@ -78,7 +79,9 @@ export function StaffForm({ worker, onDone, onCancel }: { worker: WorkerDto | nu
       isActive: worker?.isActive ?? true,
       version: worker?.version ?? 0,
       // Only an Admin sends login details; a Manager leaves the login as it is.
-      ...(isAdmin
+      ...(link
+        ? { appLogin: true, userId: link.id }
+        : isAdmin
         ? {
             appLogin: login,
             userName: login ? userName : null,
@@ -155,7 +158,9 @@ export function StaffForm({ worker, onDone, onCancel }: { worker: WorkerDto | nu
 
       <fieldset className="mt-4 rounded-xl border border-black/10 p-3">
         <legend className="px-1 text-sm font-semibold">{t("appLogin")}</legend>
-        {!isAdmin ? (
+        {link ? (
+          <p className="text-sm text-zinc-600">{t("linkedLogin", { userName: link.userName })}</p>
+        ) : !isAdmin ? (
           <p className="text-sm text-zinc-600">
             {hasLogin ? t("loginYesAs", { userName: worker?.userName ?? "" }) : t("loginNo")} {t("adminOnly")}
           </p>

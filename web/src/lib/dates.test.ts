@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { businessToday, isPastDate, periodRange } from "./dates";
+import { businessToday, isAfterPromised, isPastDate, periodRange } from "./dates";
 
 describe("business date", () => {
   it("follows Pakistan time, which is five hours ahead of UTC", () => {
@@ -29,5 +29,15 @@ describe("isPastDate", () => {
     expect(isPastDate("2026-12-05", null, "2026-11-29")).toBe(false);
     expect(isPastDate("", null, "2026-11-29")).toBe(false);
     expect(isPastDate("2026-11-20", "2026-11-20", "2026-11-29")).toBe(false);
+  });
+});
+
+describe("isAfterPromised", () => {
+  it("is true only when the factory date is later than the promised delivery", () => {
+    expect(isAfterPromised("2026-12-20", "2026-12-10")).toBe(true);
+    expect(isAfterPromised("2026-12-10", "2026-12-10")).toBe(false);
+    expect(isAfterPromised("2026-12-05", "2026-12-10")).toBe(false);
+    expect(isAfterPromised("", "2026-12-10")).toBe(false);
+    expect(isAfterPromised("2026-12-20", null)).toBe(false);
   });
 });

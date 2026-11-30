@@ -16,7 +16,6 @@ import {
   Receipt,
   Search,
   Settings,
-  ShieldCheck,
   Sofa,
   Truck,
   Users,
@@ -57,7 +56,6 @@ export const navItems: NavItem[] = [
   { href: "/expenses", key: "expenses", icon: Receipt, roles: MGMT },
   { href: "/finance/cash-book", key: "cashBook", icon: Wallet, roles: MGMT },
   { href: "/reports", key: "reports", icon: BarChart3, roles: MGMT },
-  { href: "/admin/users", key: "users", icon: ShieldCheck, roles: ["admin"] },
   { href: "/admin/settings", key: "settings", icon: Settings, roles: ["admin"] },
   { href: "/admin/audit", key: "auditLog", icon: History, roles: ["admin"] },
 ];

@@ -228,7 +228,7 @@ function AdminDashboard() {
             <div className="rounded-xl bg-brand-50 p-3"><dt className="text-zinc-600">{t("admin.grossMargin")}</dt><dd className="text-xl font-semibold">{pnl ? `${pnl.grossMarginPct}%` : "…"}</dd></div>
             <div className="rounded-xl bg-brand-50 p-3"><dt className="text-zinc-600">{t("admin.operatingMargin")}</dt><dd className="text-xl font-semibold">{pnl ? `${pnl.operatingMarginPct}%` : "…"}</dd></div>
           </dl>
-          <Link href="/admin/users" className="mt-4 flex items-center gap-3 rounded-xl border border-black/5 p-3 text-sm hover:bg-sand-50">
+          <Link href="/workers" className="mt-4 flex items-center gap-3 rounded-xl border border-black/5 p-3 text-sm hover:bg-sand-50">
             <ShieldCheck className="size-5 text-brand-700" />
             {t("admin.activeUsers", { count: activeUsers })}
           </Link>
@@ -254,7 +254,7 @@ function AdminDashboard() {
         <ActionTile href="/orders" icon={<ClipboardList className="size-6" />} title={t("admin.allOrders")} tone="bg-sky-100 text-sky-700" />
         <ActionTile href="/finance/cash-book" icon={<Wallet className="size-6" />} title={t("manager.cashInOut")} tone="bg-brand-100 text-brand-700" />
         <ActionTile href="/reports" icon={<BarChart3 className="size-6" />} title={t("manager.reports")} tone="bg-violet-100 text-violet-700" />
-        <ActionTile href="/admin/users" icon={<Plus className="size-6" />} title={t("admin.manageUsers")} tone="bg-orange-100 text-orange-700" />
+        <ActionTile href="/workers" icon={<Plus className="size-6" />} title={t("admin.manageUsers")} tone="bg-orange-100 text-orange-700" />
       </div>
     </>
   );

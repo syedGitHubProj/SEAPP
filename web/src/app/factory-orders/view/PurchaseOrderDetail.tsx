@@ -13,6 +13,7 @@ import { Badge, Button, Card, LinkButton, LoadState, Money, PageHeader } from "@
 import { api, errorKey, useApiQuery } from "@/lib/api";
 import type { FactoryDto, FactoryPaymentDto, PaymentMethod, PurchaseOrderDto } from "@/lib/api-types";
 import { parseAmount } from "@/lib/catalog";
+import { isAfterPromised } from "@/lib/dates";
 import { useCan } from "@/lib/session";
 
 type Panel = "approve" | "reject" | "edit" | "cancel" | null;
@@ -262,6 +263,7 @@ function EditForm({
 }) {
   const t = useTranslations("poDetail");
   const tn = useTranslations("newPo");
+  const format = useFormatter();
   const factories = useApiQuery<FactoryDto[]>("/api/factories").data ?? [];
   const [factoryId, setFactoryId] = useState(po.factoryId);
   const [expected, setExpected] = useState(po.expectedDate);
@@ -285,7 +287,16 @@ function EditForm({
       </label>
       <label className="mb-3 block text-sm">
         <span className="mb-1 block font-semibold">{tn("expected")} *</span>
-        <FutureDateInput value={expected} onChange={setExpected} keep={po.expectedDate} />
+        <FutureDateInput
+          value={expected}
+          onChange={setExpected}
+          keep={po.expectedDate}
+          warning={
+            isAfterPromised(expected, po.promisedDelivery)
+              ? tn("afterPromised", { date: format.dateTime(new Date(`${po.promisedDelivery}T00:00:00`), { dateStyle: "medium" }) })
+              : null
+          }
+        />
       </label>
       <label className="block text-sm">
         <span className="mb-1 block font-semibold">{tn("note")}</span>
