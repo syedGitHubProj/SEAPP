@@ -410,7 +410,7 @@
     "notAssigned": "Not assigned",
     "collect": "To collect",
     "status": "Status",
-    "note": "A delivery is marked done with the receiver's name and a photo."
+    "note": "A delivery is marked done with the receiver's name, and a photo if you have one."
   },
   "expenses": {
     "title": "Expenses",
@@ -950,7 +950,8 @@
     "markDelivered": "Mark delivered",
     "deliveredTitle": "Delivered to the customer",
     "receivedBy": "Received by (name)",
-    "proof": "Proof photo (signed delivery note or the furniture in place)",
+    "proof": "Proof photo (optional): signed delivery note or the furniture in place",
+    "addPhoto": "Take or choose a photo",
     "photoAdded": "Photo added",
     "collected": "Money collected now",
     "collectedHint": "Balance before delivery: {amount}. Leave blank if nothing was collected.",

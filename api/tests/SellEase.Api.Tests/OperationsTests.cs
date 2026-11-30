@@ -169,8 +169,8 @@ public class OperationsTests(ApiFixture api)
         Assert.Equal(HttpStatusCode.Conflict, (await manager.PostAsJsonAsync("/api/deliveries", schedule)).StatusCode); // one at a time
 
         var url = $"/api/deliveries/{delivery.Number}/delivered";
-        var noProof = await manager.PostAsJsonAsync(url, new { receivedBy = "Mr. Khan", delivery.Version });
-        Assert.Contains("proofPhotoId", await noProof.Content.ReadAsStringAsync());
+        var unknownPhoto = await manager.PostAsJsonAsync(url, new { receivedBy = "Mr. Khan", proofPhotoId = Guid.NewGuid(), payment = new { method = "cash", amount = 60_000m }, delivery.Version });
+        Assert.Contains("proofPhotoId", await unknownPhoto.Content.ReadAsStringAsync());
         var photo = await UploadPhotoAsync(manager);
         var owing = await manager.PostAsJsonAsync(url, new { receivedBy = "Mr. Khan", proofPhotoId = photo, payment = new { method = "cash", amount = 50_000m }, delivery.Version });
         Assert.Contains("owingReason", await owing.Content.ReadAsStringAsync()); // 10,000 would still be owed
@@ -203,8 +203,8 @@ public class OperationsTests(ApiFixture api)
 
         await ReadAsync<DeliveryDto>(await manager.PostAsJsonAsync($"/api/deliveries/{delivery.Number}/delivered", new
         {
-            receivedBy = "Mrs. Raza", proofPhotoId = await UploadPhotoAsync(manager), owingReason = "Pays the rest on Friday", delivery.Version,
-        }));
+            receivedBy = "Mrs. Raza", owingReason = "Pays the rest on Friday", delivery.Version,
+        })); // no proof photo: it is optional
         Assert.Equal("delivered", (await manager.GetFromJsonAsync<SaleOrderDto>($"/api/sale-orders/{so.Number}"))!.Status);
 
         var paid = await ReadAsync<SaleOrderDto>(await manager.PostAsJsonAsync($"/api/sale-orders/{so.Number}/payments", new { method = "bank", amount = 60_000m }));

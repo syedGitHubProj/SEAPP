@@ -646,11 +646,11 @@ test.describe("as manager, receiving and delivery", () => {
     await expect(page.getByText(`${worker} · Salesman`, { exact: false })).toBeVisible();
     await expect(page.getByText("Rs. 44,000").first()).toBeVisible();
 
-    // Delivered: the receiver's name, a proof photo, and the balance collected.
+    // Delivered: the receiver's name and the balance collected. The proof photo is optional.
     await page.getByRole("button", { name: "Mark delivered" }).click();
     const form = page.getByRole("region", { name: "Delivered to the customer" });
     await form.getByLabel(/^Received by/).fill("Mr. Imran Khan");
-    await form.locator('input[type="file"]').setInputFiles({ name: "proof.png", mimeType: "image/png", buffer: tinyPng });
+    await expect(form.getByText(/^Proof photo \(optional\)/)).toBeVisible();
     await form.getByLabel(/^Money collected now/).fill("40000");
     await expect(form.getByText("The customer will still owe 4,000.")).toBeVisible();
     await expect(form.getByRole("button", { name: "Save" })).toBeDisabled(); // a reason is needed

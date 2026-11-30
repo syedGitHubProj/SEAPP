@@ -10,7 +10,7 @@ namespace SellEase.Api.Sales;
 
 /// <summary>
 /// Deliveries to customers. Manager and Admin schedule one once every item of a Sale Order has arrived,
-/// pick the team of workers, and mark it delivered with the receiver's name and a photo as proof.
+/// pick the team of workers, and mark it delivered with the receiver's name and, optionally, a photo as proof.
 /// The balance is collected at delivery; delivering while money is still owed needs a written reason.
 /// </summary>
 public static class DeliveryEndpoints
@@ -178,7 +178,7 @@ public static class DeliveryEndpoints
         var order = await db.SaleOrders.Include(o => o.Payments).FirstAsync(o => o.Id == delivery.SaleOrderId);
 
         var v = new Validator().Required("receivedBy", input.ReceivedBy, 200).Optional("owingReason", input.OwingReason, 500);
-        if (input.ProofPhotoId is not { } photoId || !await db.DocumentPhotos.AnyAsync(p => p.Id == photoId)) v.Add("proofPhotoId", "required");
+        if (input.ProofPhotoId is { } photoId && !await db.DocumentPhotos.AnyAsync(p => p.Id == photoId)) v.Add("proofPhotoId", "required");
         var balance = order.Total - SaleOrderEndpoints.PaidOf(order.Payments);
         var payment = input.Payment is { Amount: > 0 } p ? p : null;
         if (payment is not null)

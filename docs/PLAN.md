@@ -239,7 +239,7 @@ Work is committed directly to `main` for now, with no pull requests (owner's dec
   - **Workers** (Manager/Admin, Workers page): name, phone, address, role (Loader, Carpenter, Driver…), monthly salary and date of joining. Workers don't sign in; they are switched off, never deleted.
   - **Receiving** (Manager/Admin): goods arrive per item, in parts if needed. Each receipt (GR-000001) lists the items that came, each Good or Damaged (damaged needs a note), the factory invoice number and an optional invoice photo. The factory order becomes "Partly received" then "Received"; once goods have arrived it can't be cancelled. Receipts are never changed.
   - **Deliveries** (Manager/Admin): once every item of a Sale Order has arrived it shows "Received" and can be scheduled (DL-000001): date, address and a team of workers; one delivery under way at a time; it can be changed or cancelled (with a reason) before it happens.
-  - **Delivered** needs the receiver's name and a proof photo. The balance is collected at delivery (recorded as a payment). If money is still owed afterwards, a written reason is required.
+  - **Delivered** needs the receiver's name; a proof photo is optional (owner, 2026-11-29). The balance is collected at delivery (recorded as a payment). If money is still owed afterwards, a written reason is required.
   - Sale Order status now runs: Confirmed → Factory ordered → In production → Received → Ready for delivery → Delivered → Closed (delivered and fully paid; a later payment closes it).
   - Invoice and proof photos are stored like design photos (Spaces on the server) and served only to Manager/Admin.
   - Manager dashboard: factory orders waiting for goods, scheduled deliveries, Sale Orders ready to schedule, deliveries without a team.

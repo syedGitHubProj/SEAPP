@@ -178,15 +178,15 @@ function DeliveredForm({ d, onDone, onCancel }: { d: DeliveryDto; onDone: () => 
   const [owingReason, setOwingReason] = useState("");
   const amount = amountText.trim() === "" ? 0 : parseAmount(amountText);
   const owing = d.balanceToCollect - (amount ?? 0);
-  const valid = receivedBy.trim() !== "" && photo !== null && amount !== null && amount <= d.balanceToCollect && (owing <= 0 || owingReason.trim() !== "");
+  const valid = receivedBy.trim() !== "" && amount !== null && amount <= d.balanceToCollect && (owing <= 0 || owingReason.trim() !== "");
 
   const save = async () => {
-    const proof = await uploadDocumentPhoto(photo!);
+    const proof = photo ? await uploadDocumentPhoto(photo) : null;
     await api(`/api/deliveries/${d.number}/delivered`, {
       method: "POST",
       json: {
         receivedBy,
-        proofPhotoId: proof.id,
+        proofPhotoId: proof?.id ?? null,
         payment: amount ? { method, amount } : null,
         owingReason: owing > 0 ? owingReason : null,
         version: d.version,
@@ -209,9 +209,9 @@ function DeliveredForm({ d, onDone, onCancel }: { d: DeliveryDto; onDone: () => 
         <input value={receivedBy} onChange={(e) => setReceivedBy(e.target.value)} className="min-h-11 w-full rounded-xl border border-black/10 px-3" />
       </label>
       <label className="mb-3 block text-sm">
-        <span className="mb-1 block font-semibold">{t("proof")} *</span>
+        <span className="mb-1 block font-semibold">{t("proof")}</span>
         <span className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-dashed border-black/20 px-3 text-brand-800">
-          <Camera className="size-4" /> {photo ? t("photoAdded") : t("proof")}
+          <Camera className="size-4" /> {photo ? t("photoAdded") : t("addPhoto")}
           <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} />
         </span>
       </label>
