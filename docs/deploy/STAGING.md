@@ -307,7 +307,7 @@ It asks for a password twice and doesn't show what you type. Use at least 8 char
 
 Open **https://abc-staging.selease.com** on your phone and laptop:
 1. Sign in with the Admin account from Step 9.
-2. **Users & roles → Add staff member** for each person who should try it. Tell them their first password in person.
+2. **Staff → Add staff member** for each person who should try it. Then use **Add to staff** in the "Sign-ins with no staff record" box to add yourself. Tell them their first password in person.
 3. Open a design, **Edit design → Add photo**, and check the photo appears. This confirms Spaces works.
 
 ---
