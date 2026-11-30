@@ -616,6 +616,8 @@ test.describe("as manager, receiving and delivery", () => {
     await expect(page.getByRole("heading", { name: "Receive goods" })).toBeVisible();
     await page.getByRole("checkbox", { name: "Arrived: Side table" }).uncheck();
     await page.getByLabel("Factory invoice no.").fill("CRW-0457");
+    // The invoice photo is optional: this first receipt is saved without one.
+    await expect(page.getByText("Photo of the factory invoice (optional)")).toBeVisible();
     await page.getByRole("button", { name: "Save receipt" }).click();
     await expect(page.getByRole("heading", { name: "Receiving", level: 1 })).toBeVisible();
 

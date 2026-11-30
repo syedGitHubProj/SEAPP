@@ -155,7 +155,7 @@ function ReceiptForm({ po }: { po: PurchaseOrderDto }) {
           <label className="mb-4 block text-sm">
             <span className="mb-1 block font-semibold">{t("photo")}</span>
             <span className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-dashed border-black/20 px-3 text-brand-800">
-              <Camera className="size-4" /> {photo ? t("photoAdded") : t("photo")}
+              <Camera className="size-4" /> {photo ? t("photoAdded") : t("addPhoto")}
               <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} />
             </span>
           </label>
