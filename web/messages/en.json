@@ -1,7 +1,6 @@
 {
   "app": {
-    "name": "SellEase",
-    "business": "ABC Furniture"
+    "name": "SellEase"
   },
   "shell": {
     "mainNav": "Main menu",
@@ -139,7 +138,7 @@
     "alerts": "Needs attention",
     "salesman": {
       "greeting": "Good afternoon, {name}",
-      "subtitle": "ABC Furniture · Salesman",
+      "subtitle": "{business} · Salesman",
       "newSale": "New Sale Order",
       "catalog": "Catalogue",
       "myOrders": "My Sale Orders",

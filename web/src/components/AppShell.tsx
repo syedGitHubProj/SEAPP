@@ -101,7 +101,7 @@ function Brand({ light = false }: { light?: boolean }) {
       </span>
       <span className="leading-tight">
         <span className={`block text-lg font-semibold ${light ? "text-white" : "text-brand-900"}`}>{t("name")}</span>
-        <span className={`block text-xs ${light ? "text-white/70" : "text-zinc-500"}`}>{settings?.businessName || t("business")}</span>
+        <span className={`block text-xs ${light ? "text-white/70" : "text-zinc-500"}`}>{settings?.businessName}</span>
       </span>
     </Link>
   );

@@ -310,6 +310,10 @@ public static partial class AdminEndpoints
             return ToDto(s);
         }).RequireAuthorization();
 
+        // Only the business name, for the sign-in page before anyone is signed in.
+        app.MapGet("/api/business-name", async (AppDbContext db) =>
+            Results.Ok(new { businessName = await db.Settings.Select(s => s.BusinessName).SingleAsync() })).AllowAnonymous();
+
         app.MapPut("/api/settings", async (SettingsDto req, AppDbContext db) =>
         {
             var errors = new Dictionary<string, string[]>();

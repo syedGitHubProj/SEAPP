@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Suspense, useEffect, useState } from "react";
 import { Button, Card } from "@/components/ui";
-import { ApiError } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { useSession } from "@/lib/session";
 
 const inputClass = "min-h-12 w-full rounded-xl border border-black/10 bg-white px-3 text-base";
@@ -26,6 +26,11 @@ function SignInForm() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
+  // The business name from Settings; the sign-in page loads it before anyone is signed in.
+  const [businessName, setBusinessName] = useState("");
+  useEffect(() => {
+    api<{ businessName: string }>("/api/business-name").then((r) => setBusinessName(r.businessName), () => undefined);
+  }, []);
 
   // Already signed in (for example after pressing Back): go straight in.
   useEffect(() => {
@@ -55,7 +60,7 @@ function SignInForm() {
         </span>
         <span className="leading-tight">
           <span className="block text-xl font-semibold text-brand-900">{ta("name")}</span>
-          <span className="block text-sm text-zinc-500">{ta("business")}</span>
+          <span className="block text-sm text-zinc-500">{businessName}</span>
         </span>
       </div>
       <h1 className="text-lg font-semibold text-brand-900">{t("title")}</h1>

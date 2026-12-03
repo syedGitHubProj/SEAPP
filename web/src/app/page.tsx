@@ -53,7 +53,7 @@ function ActionTile({ href, icon, title, hint, tone }: { href: string; icon: Rea
 
 function SalesmanHome() {
   const t = useTranslations("dashboard");
-  const { user } = useSession();
+  const { user, settings } = useSession();
   const featured = (useApiQuery<DesignDto[]>("/api/catalog/designs").data ?? []).slice(0, 6);
   const categoryName = new Map((useApiQuery<CategoryDto[]>("/api/catalog/categories").data ?? []).map((c) => [c.id, c.name]));
   // The API sends a Salesman only their own Sale Orders, newest first.
@@ -61,7 +61,7 @@ function SalesmanHome() {
   const firstName = (user?.fullName ?? "").split(" ")[0];
   return (
     <>
-      <PageHeader title={t("salesman.greeting", { name: firstName })} subtitle={t("salesman.subtitle")} />
+      <PageHeader title={t("salesman.greeting", { name: firstName })} subtitle={settings ? t("salesman.subtitle", { business: settings.businessName }) : undefined} />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <ActionTile href="/orders/new" icon={<ShoppingCart className="size-6" />} title={t("salesman.newSale")} tone="bg-brand-700 text-white" />
         <ActionTile href="/catalog" icon={<LayoutGrid className="size-6" />} title={t("salesman.catalog")} tone="bg-violet-100 text-violet-700" />

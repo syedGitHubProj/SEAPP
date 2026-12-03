@@ -16,6 +16,10 @@ test.describe("signing in", () => {
   test("signed-out visitors are sent to sign-in, and a wrong password is refused", async ({ page }) => {
     await page.goto("/customers");
     await expect(page).toHaveURL(/\/sign-in\?next=%2Fcustomers/);
+    // The business name comes from Settings, not from the code.
+    const { businessName } = await (await page.request.get("/api/business-name")).json();
+    expect(businessName).toBeTruthy();
+    await expect(page.getByText(businessName, { exact: true })).toBeVisible();
     await signInByForm(page, "nobody-here", "wrong-password");
     await expect(page.getByText("That username or password is not right.")).toBeVisible();
   });

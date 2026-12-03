@@ -99,6 +99,32 @@ public class SettingsTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task Business_name_is_public_and_follows_settings()
+    {
+        var admin = await api.SignInAsync(ApiFixture.AdminUser);
+        var before = (await admin.GetFromJsonAsync<SettingsDto>("/api/settings"))!;
+        var anonymous = api.Factory.CreateClient();
+
+        try
+        {
+            var response = await admin.PutAsJsonAsync("/api/settings", before with { BusinessName = "Karachi Sofa Centre" });
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+            var name = await anonymous.GetFromJsonAsync<BusinessNameDto>("/api/business-name");
+            Assert.Equal("Karachi Sofa Centre", name!.BusinessName);
+        }
+        finally
+        {
+            await admin.PutAsJsonAsync("/api/settings", before);
+        }
+
+        // The rest of the settings still need a sign-in.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/settings")).StatusCode);
+    }
+
+    private sealed record BusinessNameDto(string BusinessName);
+
+    [Fact]
     public async Task Invalid_currency_code_is_refused()
     {
         var admin = await api.SignInAsync(ApiFixture.AdminUser);

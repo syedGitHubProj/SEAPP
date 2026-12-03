@@ -20,7 +20,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "SellEase",
-  description: "Furniture sales, factory ordering and finance for ABC Furniture",
+  description: "Furniture sales, factory ordering and finance for your showroom",
 };
 
 // Sign-in is checked in the browser against the API (every page waits for it), so Next.js's
