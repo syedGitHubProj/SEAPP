@@ -303,6 +303,14 @@ sudo -u deploy /opt/sellease/abc-staging/sellease.sh create-admin farooq "Your F
 
 It asks for a password twice and doesn't show what you type. Use at least 8 characters, and don't reuse a password from somewhere else.
 
+**Forgot the password, or "That username or password is not right" even with the right one?** Set a new one on the Droplet:
+
+```bash
+sudo -u deploy /opt/sellease/abc-staging/sellease.sh reset-password farooq
+```
+
+It also unlocks the account (5 wrong tries lock it for 15 minutes) and switches it back on. It works for any sign-in, not only Admins. If it says there is no such username, the account is gone (for example after `wipe-staging`): run `create-admin` again.
+
 ## Step 10: Try it
 
 Open **https://abc-staging.selease.com** on your phone and laptop:

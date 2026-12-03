@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using SellEase.Api.Auth;
 
 namespace SellEase.Api.Tests;
@@ -129,5 +130,44 @@ public class UserAdminTests(ApiFixture api)
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         await api.SignInAsync(userName, newPassword);
+    }
+}
+
+[Collection(ApiCollection.Name)]
+public class ResetPasswordCommandTests(ApiFixture api)
+{
+    [Fact]
+    public async Task Reset_password_command_sets_a_new_password_unlocks_and_switches_the_sign_in_on()
+    {
+        var userName = "cli-reset-" + Guid.NewGuid().ToString("N")[..6];
+        var user = await api.CreateUserAsync(userName, Roles.Admin);
+
+        // Locked out by wrong passwords and switched off.
+        var client = api.Factory.CreateClient();
+        for (var i = 0; i < 5; i++)
+            await client.PostAsJsonAsync("/api/auth/sign-in", new { userName, password = "wrong-password" });
+        await api.WithDbAsync(async db =>
+        {
+            var u = await db.Users.SingleAsync(x => x.Id == user.Id);
+            u.IsActive = false;
+            await db.SaveChangesAsync();
+            return 0;
+        });
+
+        const string newPassword = "Fresh-Pass-2026";
+        using (var scope = api.Factory.Services.CreateScope())
+            Assert.Null(await SellEase.Api.Setup.Commands.ResetPasswordAsync(scope.ServiceProvider, userName, newPassword));
+
+        var signIn = await client.PostAsJsonAsync("/api/auth/sign-in", new { userName, password = newPassword });
+        Assert.Equal(HttpStatusCode.OK, signIn.StatusCode);
+        Assert.True(await api.WithDbAsync(db => db.AuditEntries.AnyAsync(a => a.Action == "PasswordReset" && a.EntityId == user.Id.ToString())));
+    }
+
+    [Fact]
+    public async Task Reset_password_command_reports_an_unknown_username()
+    {
+        using var scope = api.Factory.Services.CreateScope();
+        var problem = await SellEase.Api.Setup.Commands.ResetPasswordAsync(scope.ServiceProvider, "nobody-" + Guid.NewGuid().ToString("N")[..6], "Fresh-Pass-2026");
+        Assert.Contains("no sign-in", problem);
     }
 }

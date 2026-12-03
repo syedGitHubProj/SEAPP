@@ -47,6 +47,7 @@ SellEase is a furniture showroom app for ABC Furniture in Pakistan. It covers th
   - `migrate`: applies database changes and reference data. On a server it runs only from the manual workflow.
   - `seed-dev`: creates sample staff accounts for your own computer only. The password is in `appsettings.Development.json`.
   - `create-admin USERNAME "NAME"`: creates an Admin. The owner types the password; it is never passed as an argument.
+  - `reset-password USERNAME`: sets a new password (typed in), unlocks the sign-in and switches it back on. On a server: `sellease.sh reset-password USERNAME`.
 - **Design photos:**
   - Development uses the setting `Photos:Store=Local`, which keeps the files in `api/src/SellEase.Api/local-photos/` (ignored by git).
   - Servers use `Photos:Store=S3` with DigitalOcean Spaces. The `Photos__S3__*` keys are entered by the owner in the server's `.env`.

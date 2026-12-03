@@ -2,6 +2,7 @@ using System.Text;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using SellEase.Api.Auth;
+using SellEase.Api.Common;
 using SellEase.Api.Data;
 using SellEase.Api.Domain;
 
@@ -14,11 +15,12 @@ namespace SellEase.Api.Setup;
 ///   load-demo                       demo customers, factories and designs, no staff (Development or Staging)
 ///   wipe-staging                    delete everything and start again with only the basics (Staging only)
 ///   create-admin USERNAME "NAME"    create an Admin; the password is typed in, never passed as an argument
+///   reset-password USERNAME         set a new password for any sign-in (typed in), unlock it and switch it back on
 /// </summary>
 public static class Commands
 {
     public static bool IsCommand(string[] args) =>
-        args.Length > 0 && args[0] is "migrate" or "seed-dev" or "load-demo" or "wipe-staging" or "create-admin";
+        args.Length > 0 && args[0] is "migrate" or "seed-dev" or "load-demo" or "wipe-staging" or "create-admin" or "reset-password";
 
     public static async Task<int> RunAsync(WebApplication app, string[] args)
     {
@@ -69,8 +71,26 @@ public static class Commands
             case "create-admin" when args.Length >= 3:
                 return await CreateAdminAsync(services, args[1], args[2]);
 
+            case "reset-password" when args.Length >= 2:
+            {
+                var password = ReadHidden("New password: ");
+                if (password != ReadHidden("Type it again: "))
+                {
+                    Console.Error.WriteLine("The passwords do not match.");
+                    return 1;
+                }
+                var problem = await ResetPasswordAsync(services, args[1], password);
+                if (problem is not null)
+                {
+                    Console.Error.WriteLine(problem);
+                    return 1;
+                }
+                Console.WriteLine($"Password changed for '{UserNames.Normalize(args[1])}'. It is unlocked and switched on.");
+                return 0;
+            }
+
             default:
-                Console.Error.WriteLine("Usage: create-admin USERNAME \"FULL NAME\"");
+                Console.Error.WriteLine("Usage: create-admin USERNAME \"FULL NAME\"  or  reset-password USERNAME");
                 return 1;
         }
     }
@@ -98,6 +118,34 @@ public static class Commands
         await users.AddToRoleAsync(user, Roles.Admin);
         Console.WriteLine($"Admin '{user.UserName}' created.");
         return 0;
+    }
+
+    /// <summary>
+    /// Sets a new password for a sign-in, clears any lock-out from wrong passwords and switches it back on.
+    /// Returns what went wrong, or null when it worked. Used when nobody can sign in to reset it on the Staff page.
+    /// </summary>
+    public static async Task<string?> ResetPasswordAsync(IServiceProvider services, string userName, string password)
+    {
+        var db = services.GetRequiredService<AppDbContext>();
+        var users = services.GetRequiredService<UserManager<AppUser>>();
+        var audit = services.GetRequiredService<AuditLog>();
+        var user = await users.FindByNameAsync(UserNames.Normalize(userName));
+        if (user is null) return $"There is no sign-in with the username '{UserNames.Normalize(userName)}'.";
+
+        var token = await users.GeneratePasswordResetTokenAsync(user);
+        var reset = await users.ResetPasswordAsync(user, token, password);
+        if (!reset.Succeeded) return string.Join(Environment.NewLine, reset.Errors.Select(e => e.Description));
+
+        await users.SetLockoutEndDateAsync(user, null);
+        await users.ResetAccessFailedCountAsync(user);
+        if (!user.IsActive)
+        {
+            user.IsActive = true;
+            await users.UpdateAsync(user);
+        }
+        audit.Record("PasswordReset", nameof(AppUser), user.Id.ToString());
+        await db.SaveChangesAsync();
+        return null;
     }
 
     private static string ReadHidden(string prompt)
