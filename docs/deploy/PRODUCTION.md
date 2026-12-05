@@ -16,7 +16,7 @@ Allow about an hour and a half. Many steps are the same as staging, so `STAGING.
 |---|---|
 | Stack, which is also the GitHub environment and the folder | `albadar` |
 | Address | `albadar.selease.com` |
-| Droplet | `selease-prod` |
+| Droplet | `albadar-selease-prod` |
 | Spaces bucket | `albadar-selease-prod` |
 | Folder on the Droplet | `/opt/sellease/albadar` |
 
@@ -33,8 +33,8 @@ Follow **STAGING.md, Step 0**, from 0a to 0d, with these differences:
 | **Region** | The same as staging: Bangalore (BLR1) or Singapore (SGP1) | Close to Pakistan. |
 | **Size** | **Basic → Regular → 2 GB RAM / 1 CPU / 50 GB SSD** (about US$12/month) | Plenty for one showroom: about 3 Sale Orders and 9 factory orders a day is a very light load. When a second client goes on this Droplet, resize it to 4 GB in DigitalOcean (**Resize → CPU and RAM only**). That takes a few minutes of downtime. |
 | **Backups** | **Turn on weekly backups** (adds about US$2.40/month) | A copy of the whole server. The nightly database backups below are the main safety net, and this is a second one. |
-| **Hostname** | `selease-prod` | |
-| **Firewall (0c)** | Reuse the `selease-web` firewall: open it, go to **Droplets → Add Droplets**, and choose `selease-prod`. | Same rules: only web and SSH. |
+| **Hostname** | `albadar-selease-prod` | |
+| **Firewall (0c)** | Reuse the `selease-web` firewall: open it, go to **Droplets → Add Droplets**, and choose `albadar-selease-prod`. | Same rules: only web and SSH. |
 
 Then sign in as your own user:
 
