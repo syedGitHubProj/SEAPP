@@ -10,6 +10,7 @@ on:
         type: choice
         options:
           - abc-staging
+          - albadar
 
 concurrency: server-${{ inputs.stack }}
 
@@ -69,7 +70,7 @@ jobs:
           ssh-key: ${{ secrets.SERVER_SSH_KEY }}
       - name: Copy the server files
         run: |
-          ssh "${{ secrets.SERVER_USER }}@server" "test -f $STACK_DIR/.env || { echo 'No $STACK_DIR/.env on the server yet (see docs/deploy/STAGING.md)'; exit 1; }"
+          ssh "${{ secrets.SERVER_USER }}@server" "test -f $STACK_DIR/.env || { echo 'No $STACK_DIR/.env on the server yet (see docs/deploy/STAGING.md or PRODUCTION.md)'; exit 1; }"
           scp deploy/app/docker-compose.yml deploy/app/sellease.sh "${{ secrets.SERVER_USER }}@server:$STACK_DIR/"
       - name: Start the new version
         run: |

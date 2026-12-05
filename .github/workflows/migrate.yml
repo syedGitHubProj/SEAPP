@@ -1,4 +1,5 @@
 # Manual only: applies database changes on one SellEase server. Never runs by itself.
+# It saves a copy of the database on the server first (backups/…-before-migrate.dump).
 name: Migrate database
 
 on:
@@ -9,6 +10,7 @@ on:
         type: choice
         options:
           - abc-staging
+          - albadar
 
 concurrency: server-${{ inputs.stack }}
 

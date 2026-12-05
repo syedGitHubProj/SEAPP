@@ -116,8 +116,12 @@ app.Use(async (context, next) =>
     }
 });
 
-// Simple liveness check used by Docker, Caddy and uptime monitoring.
-app.MapGet("/health", () => Results.Ok(new { status = "ok", app = "SellEase" })).AllowAnonymous();
+// Health check for uptime monitoring: "ok" only when the API can also reach its database.
+app.MapGet("/health", async (AppDbContext db, CancellationToken ct) =>
+    await db.Database.CanConnectAsync(ct)
+        ? Results.Ok(new { status = "ok", app = "SellEase" })
+        : Results.Json(new { status = "database unavailable", app = "SellEase" }, statusCode: StatusCodes.Status503ServiceUnavailable))
+    .AllowAnonymous();
 app.MapAuthEndpoints();
 app.MapAdminEndpoints();
 app.MapCustomerEndpoints();

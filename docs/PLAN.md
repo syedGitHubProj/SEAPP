@@ -310,6 +310,12 @@ Work is committed directly to `main` for now, with no pull requests (owner's dec
 - Production address `abc.selease.com` (see "Domain and hosting layout").
 - A short user guide for each role.
 
+*Progress:*
+- **Production setup (done, 2026-12-05):** the first live client is **Al Badar** at `albadar.selease.com` (stack `albadar`), on its own 2 GB Droplet with 2 GB swap; the load is light (about 3 Sale Orders and 9 factory orders a day). It has its own Spaces bucket and keys, and Deploy/Migrate list `albadar`; Staging tools never run there. Owner's guide: `docs/deploy/PRODUCTION.md`.
+- **Backups (done):** nightly `pg_dump` at 2:30 am Karachi, 7 days on the Droplet, 31 daily + monthly copies in Spaces, a heartbeat to healthchecks.io, `restore` with confirmation and a practice restore before go-live. Migrate backs up first.
+- **Uptime monitoring (done):** `/health` checks the database; UptimeRobot watches it.
+- Still to do: Excel import, opening balances, security review, user guides.
+
 *Checkpoint:* the owner approves the import result. Staff training, then switch-over from Excel.
 
 ## What the owner does by hand (never handled by Claude)

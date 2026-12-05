@@ -74,7 +74,9 @@ SellEase is a furniture showroom app for ABC Furniture in Pakistan. It covers th
 - **Screen text:** all text is in `web/messages/en.json`.
 - **Local database:** `docker compose -f deploy/docker-compose.dev.yml up -d` (port 5433)
 - **Servers:**
-  - `docs/deploy/STAGING.md` is the owner's step-by-step guide.
+  - `docs/deploy/STAGING.md` (abc-staging) and `docs/deploy/PRODUCTION.md` (albadar = albadar.selease.com, the first live client, on its own Droplet) are the owner's step-by-step guides.
+  - Backups: `sellease.sh backup` (nightly by cron on production) saves a `pg_dump` in `backups/` (7 days) and copies it to Spaces (`backups/<STACK>/daily-DD.dump`, plus `monthly-YYYY-MM.dump`). `sellease.sh restore FILE` asks for `RESTORE <stack>` and saves the current data first. `migrate` always backs up first.
+  - `/health` answers 503 when the database can't be reached (used by uptime monitoring).
   - `deploy/caddy/` holds the one shared Caddy per Droplet. `deploy/app/` holds one stack per client (`docker-compose.yml`, `.env.example`, `sellease.sh`).
   - GitHub Actions are all manual: **Deploy** (build images to GHCR, then start them), **Migrate database**, and **Staging tools** (`load-demo` / `wipe-staging`, which needs `WIPE <stack>` typed in).
   - Each stack is a GitHub environment (e.g. `abc-staging`) with the secrets `SERVER_HOST`, `SERVER_USER`, `SERVER_SSH_KEY` and `SERVER_KNOWN_HOSTS`.
