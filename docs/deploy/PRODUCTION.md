@@ -17,7 +17,7 @@ Allow about an hour and a half. Many steps are the same as staging, so `STAGING.
 | Stack, which is also the GitHub environment and the folder | `albadar` |
 | Address | `albadar.selease.com` |
 | Droplet | `selease-prod` |
-| Spaces bucket | `selease-prod` |
+| Spaces bucket | `albadar-selease-prod` |
 | Folder on the Droplet | `/opt/sellease/albadar` |
 
 In the commands, replace `203.0.113.20` with the **production Droplet's IP address**, and `farooq` with your own username on that Droplet.
@@ -74,10 +74,10 @@ Production gets **its own bucket and its own key**, so the staging key can never
 
 1. In DigitalOcean go to **Spaces Object Storage → Create Bucket**.
    - Use the same region as the Droplet.
-   - Name it `selease-prod`.
+   - Name it `albadar-selease-prod`. (For each later client use `<client>-selease-prod`, so every bucket shows whose it is.)
    - Keep file listing **restricted**.
 2. Go to **Spaces Object Storage → Access Keys → Create Access Key**.
-   - Give it access to **`selease-prod` only** (read/write/delete).
+   - Give it access to **`albadar-selease-prod` only** (read/write/delete).
    - Copy the **Access Key** and **Secret Key** for Step 5. The secret is shown only once.
 
 Your existing Spaces plan (US$5/month for 250 GB) covers this bucket as well, at no extra cost.
@@ -152,7 +152,7 @@ Set these values. **The first two matter most:**
 - `APP_ENVIRONMENT=Production`. This keeps the demo-data and wipe tools from ever running here.
 - `POSTGRES_PASSWORD=`: the password you just made.
 - `SPACES_ENDPOINT=`: your region, for example `https://sgp1.digitaloceanspaces.com`.
-- `SPACES_BUCKET=selease-prod`
+- `SPACES_BUCKET=albadar-selease-prod`
 - `SPACES_KEY=` and `SPACES_SECRET=`: the production keys from Step 3.
 - Leave `PHOTOS_STORE=S3` and `IMAGE_OWNER=syedgithubproj` as they are.
 - Leave `BACKUP_PING_URL=` empty for now. You'll fill it in at Step 10.
@@ -230,7 +230,7 @@ Then use **Staff → Add staff member** for each person. Use **Add to staff** in
 sudo -u deploy /opt/sellease/albadar/sellease.sh backup
 ```
 
-It should say `Saved backups/albadar-….dump`, then `Copied to Spaces: selease-prod/backups/albadar/daily-….dump`.
+It should say `Saved backups/albadar-….dump`, then `Copied to Spaces: albadar-selease-prod/backups/albadar/daily-….dump`.
 If it shows an error instead, check the Spaces lines in `.env` (Step 5).
 
 **Then schedule it for every night.** Open the deploy user's schedule:
